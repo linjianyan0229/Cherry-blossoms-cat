@@ -29,8 +29,8 @@ export class NTQQSystemApi {
     return await this.core.eventWrapper.callNoListenerEvent('NodeIKernelCollectionService/collectionArkShare', '1717662698058');
   }
 
-  async bootMiniApp (appFile: string, params: string) {
+  async bootMiniApp (appFile: string, params: string, extraArgs: string[] = []) {
     await this.context.session.getNodeMiscService().setMiniAppVersion('2.16.4');
-    return this.context.session.getNodeMiscService().startNewMiniApp(appFile, params);
+    return this.context.session.getNodeMiscService().startNewMiniApp(appFile, params, extraArgs);
   }
 }

@@ -138,9 +138,10 @@ export interface NodeIKernelGroupService {
     result: { ids: string[], infos: Map<string, GroupMember>, finish: boolean, hasRobot: boolean; };
   }>;
 
-  getPrevMemberList (): unknown;
+  // M02 arities verified on Linux QQ 53644/54395; unknown fields are unverified.
+  getPrevMemberList (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
-  monitorMemberList (): unknown;
+  monitorMemberList (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
   searchMember (sceneId: string, keywords: string[]): unknown;
 
@@ -154,7 +155,7 @@ export interface NodeIKernelGroupService {
 
   getTransferableMemberInfo (groupCode: string): unknown;// 获取整个群的
 
-  transferGroup (uid: string): void;
+  transferGroup (arg1: unknown, arg2: unknown, arg3: unknown): void;
 
   getGroupList (force: boolean): Promise<GeneralCallResult>;
 
@@ -166,13 +167,13 @@ export interface NodeIKernelGroupService {
 
   getGroupAllInfo (groupId: string, sourceId: number): Promise<unknown>;
 
-  getDiscussExistInfo (): unknown;
+  getDiscussExistInfo (arg: unknown): unknown;
 
-  getGroupConfMember (): unknown;
+  getGroupConfMember (arg1: unknown, arg2: unknown): unknown;
 
   getGroupMsgMask (): unknown;
 
-  getGroupPortrait (): void;
+  getGroupPortrait (arg: unknown): void;
 
   modifyGroupName (groupCode: string, groupName: string, isNormalMember: boolean): Promise<GeneralCallResult>;
 
@@ -187,15 +188,15 @@ export interface NodeIKernelGroupService {
 
   changeGroupShieldSettingTemp (groupCode: string, arg: unknown): void;
 
-  inviteToGroup (arg: unknown): void;
+  inviteToGroup (arg1: unknown, arg2: unknown): void;
 
-  inviteMembersToGroup (args: unknown[]): void;
+  inviteMembersToGroup (arg1: unknown, arg2: unknown): void;
 
-  inviteMembersToGroupWithMsg (args: unknown): void;
+  inviteMembersToGroupWithMsg (arg1: unknown, arg2: unknown, arg3: unknown): void;
 
   createGroup (arg: unknown): void;
 
-  createGroupWithMembers (arg: unknown): void;
+  createGroupWithMembers (arg1: unknown, arg2: unknown): void;
 
   quitGroup (groupCode: string): void;
 
@@ -229,7 +230,7 @@ export interface NodeIKernelGroupService {
 
   publishGroupBulletin (groupCode: string, pskey: string, data: unknown): Promise<GeneralCallResult>;
 
-  publishInstructionForNewcomers (groupCode: string, arg: unknown): void;
+  publishInstructionForNewcomers (arg1: unknown, arg2: unknown, arg3: unknown): void;
 
   uploadGroupBulletinPic (groupCode: string, pskey: string, imagePath: string): Promise<GeneralCallResult & {
     errCode: number;
@@ -242,7 +243,7 @@ export interface NodeIKernelGroupService {
 
   downloadGroupBulletinRichMedia (groupCode: string): unknown;
 
-  getGroupBulletinList (groupCode: string): unknown;
+  getGroupBulletinList (arg1: unknown, arg2: unknown, arg3: unknown, arg4: unknown): unknown;
 
   getGroupStatisticInfo (groupCode: string): unknown;
 
@@ -257,11 +258,11 @@ export interface NodeIKernelGroupService {
     };
   }>;
 
-  getJoinGroupNoVerifyFlag (groupCode: string): unknown;
+  getJoinGroupNoVerifyFlag (arg1: unknown, arg2: unknown): unknown;
 
-  getGroupArkInviteState (groupCode: string): unknown;
+  getGroupArkInviteState (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
-  reqToJoinGroup (groupCode: string, arg: unknown): void;
+  reqToJoinGroup (request: unknown): void;
 
   setGroupShutUp (groupCode: string, shutUp: boolean): Promise<GeneralCallResult>;
 
@@ -278,7 +279,7 @@ export interface NodeIKernelGroupService {
     additionalParam: string;// ''
   }): Promise<GeneralCallResult & { url?: string; }>;
 
-  modifyGroupExtInfo (groupCode: string, arg: unknown): void;
+  modifyGroupExtInfo (request: unknown): void;
 
   addGroupEssence (param: {
     groupCode: string;

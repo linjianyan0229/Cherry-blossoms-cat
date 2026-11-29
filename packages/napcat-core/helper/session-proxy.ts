@@ -27,15 +27,10 @@ function createServiceMethodProxy<S extends keyof ServiceNamingMapping> (
         // 构造 EventWrapper 需要的路径格式: ServiceName/MethodName
         const eventPath = `${serviceName}/${methodName}`;
 
-        // 尝试通过 EventWrapper 调用
-        try {
-          // 使用 callNoListenerEvent 的底层实现逻辑
-          const eventFunc = (eventWrapper as any).createEventFunction(eventPath);
-          if (eventFunc) {
-            return eventFunc(...args);
-          }
-        } catch {
-          // 如果 EventWrapper 调用失败，回退到原始调用
+        // Execution errors must propagate: retrying can repeat a native side effect.
+        const eventFunc = (eventWrapper as any).createEventFunction(eventPath);
+        if (eventFunc) {
+          return eventFunc(...args);
         }
 
         // 回退到原始方法调用

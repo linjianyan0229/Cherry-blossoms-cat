@@ -65,7 +65,8 @@ export interface NodeIKernelProfileService {
 
   getZplanAvatarInfos (args: string[]): Promise<unknown>;
 
-  getStatus (uid: string): Promise<unknown>;
+  // Linux QQ 53644/54395 arity verified; field semantics remain unknown.
+  getStatus (arg1: unknown, arg2: unknown): Promise<unknown>;
 
   startStatusPolling (isForceReset: boolean): Promise<unknown>;
 

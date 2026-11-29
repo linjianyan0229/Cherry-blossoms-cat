@@ -114,7 +114,8 @@ export interface NodeIKernelFlashTransferService {
 
   pauseFileUpload (arg: unknown): unknown; // 1 arg
 
-  resumeFileUpload (arg: unknown): unknown; // 1 arg
+  // Linux QQ 53644/54395 arity verified; field semantics remain unknown.
+  resumeFileUpload (arg1: unknown, arg2: unknown): unknown;
 
   stopFileUpload (arg: unknown): unknown; // 1 arg
 
@@ -275,9 +276,9 @@ export interface NodeIKernelFlashTransferService {
 
   resumePausedTasksAfterDeviceStatus (arg: unknown): unknown;
 
-  onSystemGoingToSleep (arg: unknown): unknown;
+  onSystemGoingToSleep (): unknown;
 
-  onSystemWokeUp (arg: unknown): unknown;
+  onSystemWokeUp (): unknown;
 
   getFileMetas (arg: unknown): unknown;
 
@@ -289,15 +290,15 @@ export interface NodeIKernelFlashTransferService {
 
   getFileThumbnailUrl (arg: unknown): unknown;
 
-  handleDownloadFinishAfterSaveToAlbum (arg: unknown): unknown;
+  handleDownloadFinishAfterSaveToAlbum (arg1: unknown, arg2: unknown): unknown;
 
-  checkBatchFilesDownloadStatus (arg: unknown): unknown;
+  checkBatchFilesDownloadStatus (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
-  onCheckAlbumStorageStatusResult (arg: unknown): unknown;
+  onCheckAlbumStorageStatusResult (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
   addFileAlbumStorageListener (listener: unknown): unknown;
 
   removeFileAlbumStorageListener (listenerId: unknown): unknown;
 
-  refreshFolderStatus (arg: unknown): unknown;
+  refreshFolderStatus (arg1: unknown, arg2: unknown): unknown;
 }

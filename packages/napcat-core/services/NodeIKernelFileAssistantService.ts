@@ -35,7 +35,8 @@ export interface NodeIKernelFileAssistantService {
 
   getFilePathCount (arg: unknown): unknown;
 
-  updateRecentOperateForMsg (arg: unknown): unknown;
+  // Linux QQ 53644/54395 arity verified; field semantics remain unknown.
+  updateRecentOperateForMsg (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
   isNull (): boolean;
 }

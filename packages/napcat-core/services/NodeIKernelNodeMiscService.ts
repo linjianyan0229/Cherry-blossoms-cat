@@ -11,7 +11,7 @@ export interface NodeIKernelNodeMiscService {
 
   SendMiniAppMsg (arg1: string, arg2: string, arg3: string): unknown;
 
-  startNewMiniApp (appfile: string, params: string): unknown;
+  startNewMiniApp (appfile: string, params: string, extraArgs: string[]): unknown;
 
   getQimei36WithNewSdk (): Promise<string>;
 
