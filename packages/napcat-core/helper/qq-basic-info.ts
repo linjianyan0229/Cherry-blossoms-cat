@@ -7,12 +7,6 @@ import { getMajorPath } from '@/napcat-core/index';
 import { QQAppidTableType, QQPackageInfoType, QQVersionConfigType } from 'napcat-common/src/types';
 import path from 'node:path';
 
-function getBuildFromVersion (version: string | undefined): string | undefined {
-  if (typeof version !== 'string') return undefined;
-  const separator = version.indexOf('-');
-  return separator === -1 ? undefined : version.slice(separator + 1);
-}
-
 function parseQQBuild (build: string | undefined, label: string): number {
   const value = Number(build);
   if (typeof build !== 'string' || build.trim() !== build || !/^\d+$/.test(build) || !Number.isSafeInteger(value) || value <= 0) {
@@ -21,17 +15,25 @@ function parseQQBuild (build: string | undefined, label: string): number {
   return value;
 }
 
-export function formatQUAFallback (platform: NodeJS.Platform, fullVersion: string, build: string | undefined): string {
-  if (platform === 'linux') {
-    const version = fullVersion.match(/^(\d+\.\d+\.\d+)(?:[-.]\d+)?$/)?.[1];
-    if (!version) throw new Error(`Linux QQ版本格式无效: ${fullVersion}`);
-    return `V1_LNX_NQ_${version}_${parseQQBuild(build, 'QQ当前构建号')}_GW_B`;
+function readQQVersion (fullVersion: string | undefined, build: string | undefined) {
+  const match = typeof fullVersion === 'string' && fullVersion.trim() === fullVersion &&
+    fullVersion.match(/^(\d+\.\d+\.\d+)(?:[-.](\d+))?$/);
+  if (!match) throw new Error(`QQ版本格式无效: ${String(fullVersion)}`);
+  const currentBuild = parseQQBuild(build ?? match[2], 'QQ当前构建号');
+  if (match[2] !== undefined && parseQQBuild(match[2], 'QQ版本构建号') !== currentBuild) {
+    throw new Error(`QQ version 与 buildVersion 不一致: ${fullVersion} / ${build}`);
   }
+  return { version: match[1]!, build: String(currentBuild) };
+}
+
+export function formatQUAFallback (platform: NodeJS.Platform, fullVersion: string, build: string | undefined): string {
+  const identity = readQQVersion(fullVersion, build);
   const platformMapping: Partial<Record<NodeJS.Platform, string>> = {
-    win32: `V1_WIN_${fullVersion}_${build}_GW_B`,
-    darwin: `V1_MAC_${fullVersion}_${build}_GW_B`,
+    win32: 'WIN',
+    darwin: 'MAC',
+    linux: 'LNX',
   };
-  return platformMapping[platform] ?? platformMapping.win32!;
+  return `V1_${platformMapping[platform] ?? 'WIN'}_NQ_${identity.version}_${identity.build}_GW_B`;
 }
 
 export class QQBasicInfoWrapper {
@@ -69,14 +71,26 @@ export class QQBasicInfoWrapper {
   }
 
   // 基础函数
-  getQQBuildStr () {
+  private getVersionIdentity () {
+    const installed = readQQVersion(this.QQPackageInfo?.version, this.QQPackageInfo?.buildVersion);
     if (this.isQuickUpdate) {
-      return getBuildFromVersion(this.QQVersionConfig?.curVersion) ?? this.QQVersionConfig?.buildId;
+      const activeVersion = this.QQVersionConfig?.curVersion;
+      // buildId 可能仍是基础安装的 Build；完整 curVersion 自带的 Build 优先。
+      const activeBuild = activeVersion?.match(/^\d+\.\d+\.\d+[-.](\d+)$/)?.[1] ?? this.QQVersionConfig?.buildId;
+      const active = readQQVersion(activeVersion, activeBuild);
+      if (active.version !== installed.version || active.build !== installed.build) {
+        throw new Error(`QQ快更版本与实际加载的 package.json 不一致: ${activeVersion} / ${this.QQPackageInfo?.version}`);
+      }
     }
-    return this.QQPackageInfo?.buildVersion ?? getBuildFromVersion(this.QQPackageInfo?.version);
+    return installed;
+  }
+
+  getQQBuildStr () {
+    return this.getVersionIdentity().build;
   }
 
   getFullQQVersion () {
+    this.getVersionIdentity();
     const version = this.isQuickUpdate ? this.QQVersionConfig?.curVersion : this.QQPackageInfo?.version;
     if (!version) throw new Error('QQ版本获取失败');
     return version;
@@ -107,8 +121,9 @@ export class QQBasicInfoWrapper {
     const appidTable = AppidTable as unknown as QQAppidTableType;
     const fullVersion = this.getFullQQVersion();
     if (fullVersion) {
-      // 同一 Linux 版本的 x64 和 arm64 使用不同的 AppID，优先匹配架构。
-      const data = appidTable[`${fullVersion}-${process.arch}`] ?? appidTable[fullVersion];
+      // Linux 的无架构条目仅供 x64 使用，其他架构缺项时扫描实际安装包。
+      const allowVersionOnly = systemPlatform !== 'linux' || process.arch === 'x64';
+      const data = appidTable[`${fullVersion}-${process.arch}`] ?? (allowVersionOnly ? appidTable[fullVersion] : undefined);
       if (data) {
         return data;
       }
@@ -122,6 +137,9 @@ export class QQBasicInfoWrapper {
       }
     } catch {
       this.context.logger.log('[QQ版本兼容性检测] 通过Major 获取Appid异常 请检测NapCat/QQNT是否正常');
+    }
+    if (systemPlatform === 'linux' && process.arch !== 'x64') {
+      throw new Error(`无法确定 Linux ${process.arch} QQ ${fullVersion} 的 AppID，请检查对应架构的 major.node 或补充架构专属映射`);
     }
     // 最终兜底为老版本
     this.context.logger.log('[QQ版本兼容性检测] 获取Appid异常 请检测NapCat/QQNT是否正常');

@@ -144,6 +144,15 @@ export function getQQVersionConfigPath (exePath: string = ''): string | undefine
   if (process.env['NAPCAT_QQ_VERSION_CONFIG_PATH']) {
     return process.env['NAPCAT_QQ_VERSION_CONFIG_PATH'];
   }
+  // Linux/macOS 原生模块优先从可执行文件旁的安装树加载；HOME 中的
+  // 桌面 QQ 快更记录不能覆盖该安装树的版本。显式启动器配置仍优先。
+  const platform = os.platform();
+  const installedPackage = platform === 'darwin'
+    ? path.join(path.dirname(exePath), '..', 'Resources', 'app', 'package.json')
+    : path.join(path.dirname(exePath), 'resources', 'app', 'package.json');
+  if ((platform === 'linux' || platform === 'darwin') && fs.existsSync(installedPackage)) {
+    return undefined;
+  }
   let configVersionInfoPath;
   if (os.platform() === 'win32') {
     configVersionInfoPath = path.join(path.dirname(exePath), 'versions', 'config.json');
