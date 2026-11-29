@@ -3,6 +3,8 @@ import { NodeIKernelBuddyListener } from '@/napcat-core/listeners';
 import { BuddyListReqType } from '@/napcat-core/types/user';
 
 export interface NodeIKernelBuddyService {
+  // M02: corrected arities use unknown until field semantics are verified.
+  // Evidence: compatibility/evidence/2026-11-29-m02-native-contracts.json.
   getBuddyListV2 (callFrom: string, reqType: BuddyListReqType): Promise<GeneralCallResult & {
     data: Array<{
       categoryId: number,
@@ -24,7 +26,7 @@ export interface NodeIKernelBuddyService {
     }>;
   }>;
 
-  getBuddyListFromCache (reqType: BuddyListReqType): Promise<Array<
+  getBuddyListFromCache (arg1: unknown, arg2: unknown): Promise<Array<
     {
       categoryId: number, // 9999为特别关心
       categorySortId: number, // 排序方式
@@ -56,7 +58,7 @@ export interface NodeIKernelBuddyService {
 
   getTargetBuddySetting (uid: number): unknown;
 
-  getTargetBuddySettingByType (uid: number, type: number): unknown;
+  getTargetBuddySettingByType (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
   getBuddyReqUnreadCnt (): number;
 
@@ -66,9 +68,9 @@ export interface NodeIKernelBuddyService {
 
   clearBuddyReqUnreadCnt (): Promise<GeneralCallResult>;
 
-  reqToAddFriends (uid: number, msg: string): void;
+  reqToAddFriends (request: unknown): void;
 
-  setSpacePermission (uid: number, permission: number): void;
+  setSpacePermission (request: unknown): void;
 
   approvalFriendRequest (arg: {
     friendUid: string;
@@ -98,7 +100,7 @@ export interface NodeIKernelBuddyService {
 
   resortCategory (categorys: string[]): void;
 
-  pullCategory (uid: number, category: string): void;
+  pullCategory (): void;
 
   setTop (uid: number, isTop: boolean): void;
 
@@ -112,7 +114,7 @@ export interface NodeIKernelBuddyService {
 
   isBlocked (uid: number): boolean;
 
-  modifyAddMeSetting (setting: unknown): void;
+  modifyAddMeSetting (arg1: unknown, arg2: unknown): void;
 
   getAddMeSetting (): unknown;
 
@@ -140,11 +142,11 @@ export interface NodeIKernelBuddyService {
 
   isNull (): boolean;
 
-  getAddFriendBlockedList (): unknown;
+  getAddFriendBlockedList (arg1: unknown, arg2: unknown): unknown;
 
-  getAddFriendBlockedRedPoint (): unknown;
+  getAddFriendBlockedRedPoint (arg1: unknown, arg2: unknown): unknown;
 
-  reportAddFriendBlocked (): unknown;
+  reportAddFriendBlocked (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 
-  setWXMsgNotify (arg: unknown): unknown;
+  setWXMsgNotify (arg1: unknown, arg2: unknown, arg3: unknown): unknown;
 }

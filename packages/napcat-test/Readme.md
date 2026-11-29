@@ -2,7 +2,25 @@
 
 ## 测试方向
 
-测试过程不涉及账号登录
+常规自动化测试不涉及账号登录。单独的真实会话验证仅使用维护者授权的测试账号，并遵守根目录 `TESTING.md` 的远端隔离要求。
+
+## M02 原生接口与回调契约回归
+
+`nativeContracts.test.ts` 覆盖 wrapper 路径、服务返回早于/晚于回调、服务拒绝、thenable、多回调超时、任务与定时器清理、checker 异常隔离及可选 Session 代理不重复执行。`callNormalEventV2` 只有在服务成功且校验通过、收到指定次数的匹配回调后才返回；超时拒绝，不返回部分成功。
+
+`nativeServiceSignatures.test.ts` 检查群相册删除的六参数调用、小程序启动的三个参数，以及可选的真实原生参数个数与字段读取。原生用例遍历未绑定服务，故意传入 32 个参数读取 argc 校验；只对原生明确报告参数个数的方法作断言，不把导出缺失直接判作错误。群相册第六参数的对象读取 `albumId`、`lloc`、`batchid`，小程序第三参数读取字符串数组元素。未绑定服务不会删除媒体或启动小程序。
+
+```sh
+# 仅在指定远端隔离容器执行
+pnpm --filter napcat-test run test --run nativeContracts.test.ts nativeServiceSignatures.test.ts
+export NAPCAT_TEST_QQ_WRAPPER=/opt/QQ/resources/app/wrapper.node
+export NAPCAT_TEST_QQ_EXECUTABLE=/opt/QQ/qq
+pnpm --filter napcat-test run test --run nativeServiceSignatures.test.ts groupAlbumCommentNative.test.ts
+```
+
+2026-11-29 修补验证：原始 M02 探针由 12/20 变为 20/20 通过；新增常规回归 37 项通过。53644、54395 Linux x64 各核对 1,218 个原生参数数量，37 处偏差全部消除；每版两个专项文件共 6 项通过。全量测试 1,032 项通过、4 项条件跳过，其中两项原生测试随后在两版 QQ 补测通过，实际 ZIP 用例补测 27/27 通过，Windows 批处理仍未运行。全项目类型检查、改动 TypeScript 文件 ESLint、Linux 维护测试 7/7、WebUI/Shell 构建通过。Linux 启动器测试需要可执行的临时目录；本轮将 `TMPDIR` 指向隔离 scratch，保留 `/tmp` 的限制。
+
+参数个数一致不代表全部字段、返回值和业务能力已验证；35 处无当前业务调用的声明使用 `unknown` 标注未验证字段，不能视为完整类型支持。保留 `getBuddyListV2` 的旧 Build 重载及会话旧版后备分支。证据见 [`2026-11-29-m02-native-contracts.json`](../../compatibility/evidence/2026-11-29-m02-native-contracts.json)。
 
 ## QQ 版本身份回归
 
