@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "checked_date": "2026-11-29",
+  "source_baseline": "e14c64e6d3d2089649eaea5e1723668efc0d3088",
+  "project_version": "0.0.1",
+  "platform": "linux.x64",
+  "environment": "maintainer-designated remote dedicated disposable containers",
+  "runtime": {
+    "node": "20.20.2",
+    "native_electron": "40.0.0",
+    "pnpm": "9.15.9",
+    "native_node": "24.11.1"
+  },
+  "packages": [
+    {
+      "version": "3.2.34-53644",
+      "package_bytes": 187185496,
+      "package_sha256": "436c65e1dd28422e128a21cbddb5fe4e2e6c079d7f27fec2541e014d38cc336e",
+      "wrapper_sha256": "236ff3ebf29310c75a41394d80db4587411d43d66208c2a7d58b160d7b7b213b",
+      "native_arities_checked": 1218,
+      "arity_mismatches": 0
+    },
+    {
+      "version": "3.2.35-54395",
+      "package_bytes": 188287504,
+      "package_sha256": "7de03862327abbd16da27130413698c9517782b27194afc593bc3abf9b55f9ac",
+      "wrapper_sha256": "dc5209e20002735e31a20c9cded0a807d1db4779277dec66c9221ea28a870328",
+      "native_arities_checked": 1218,
+      "arity_mismatches": 0
+    }
+  ],
+  "checks": {
+    "linux_maintenance": {
+      "tmpdir": "dedicated executable scratch",
+      "passed": 7,
+      "failed": 0
+    },
+    "shell_build": "passed",
+    "new_regular_regressions": {
+      "passed": 37
+    },
+    "zip_supplement": {
+      "skipped": 0,
+      "passed": 27,
+      "failed": 0
+    },
+    "full_tests": {
+      "skipped": 4,
+      "passed": 1032,
+      "failed": 0
+    },
+    "original_m02_probes": {
+      "previous_failed": 8,
+      "passed": 20,
+      "failed": 0,
+      "probe_source_unchanged": true
+    },
+    "webui_build": "passed",
+    "native_supplement_per_build": {
+      "skipped": 0,
+      "passed": 6,
+      "failed": 0
+    },
+    "typecheck": "passed",
+    "changed_typescript_eslint": "passed"
+  },
+  "arity_corrections": [
+    {
+      "service": "NodeIKernelAlbumService",
+      "method": "deleteMedias",
+      "previous": [
+        5
+      ],
+      "native": 6
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "getBuddyListFromCache",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "getTargetBuddySettingByType",
+      "previous": [
+        2
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "reqToAddFriends",
+      "previous": [
+        2
+      ],
+      "native": 1
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "setSpacePermission",
+      "previous": [
+        2
+      ],
+      "native": 1
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "pullCategory",
+      "previous": [
+        2
+      ],
+      "native": 0
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "modifyAddMeSetting",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "getAddFriendBlockedList",
+      "previous": [
+        0
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "getAddFriendBlockedRedPoint",
+      "previous": [
+        0
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "reportAddFriendBlocked",
+      "previous": [
+        0
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelBuddyService",
+      "method": "setWXMsgNotify",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelFileAssistantService",
+      "method": "updateRecentOperateForMsg",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "resumeFileUpload",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "onSystemGoingToSleep",
+      "previous": [
+        1
+      ],
+      "native": 0
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "onSystemWokeUp",
+      "previous": [
+        1
+      ],
+      "native": 0
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "handleDownloadFinishAfterSaveToAlbum",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "checkBatchFilesDownloadStatus",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "onCheckAlbumStorageStatusResult",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelFlashTransferService",
+      "method": "refreshFolderStatus",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getPrevMemberList",
+      "previous": [
+        0
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "monitorMemberList",
+      "previous": [
+        0
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "transferGroup",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getDiscussExistInfo",
+      "previous": [
+        0
+      ],
+      "native": 1
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getGroupConfMember",
+      "previous": [
+        0
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getGroupPortrait",
+      "previous": [
+        0
+      ],
+      "native": 1
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "inviteToGroup",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "inviteMembersToGroup",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "inviteMembersToGroupWithMsg",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "createGroupWithMembers",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "publishInstructionForNewcomers",
+      "previous": [
+        2
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getGroupBulletinList",
+      "previous": [
+        1
+      ],
+      "native": 4
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getJoinGroupNoVerifyFlag",
+      "previous": [
+        1
+      ],
+      "native": 2
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "getGroupArkInviteState",
+      "previous": [
+        1
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "reqToJoinGroup",
+      "previous": [
+        2
+      ],
+      "native": 1
+    },
+    {
+      "service": "NodeIKernelGroupService",
+      "method": "modifyGroupExtInfo",
+      "previous": [
+        2
+      ],
+      "native": 1
+    },
+    {
+      "service": "NodeIKernelNodeMiscService",
+      "method": "startNewMiniApp",
+      "previous": [
+        2
+      ],
+      "native": 3
+    },
+    {
+      "service": "NodeIKernelProfileService",
+      "method": "getStatus",
+      "previous": [
+        1
+      ],
+      "native": 2
+    }
+  ],
+  "active_parameters": {
+    "startNewMiniApp": {
+      "array_element_read_verified_both_builds": true,
+      "static_build": "3.2.35-54395",
+      "callback_rva": "0x3ca80b0",
+      "argument_types": [
+        "string",
+        "string",
+        "string[]"
+      ],
+      "business_launch_tested": false
+    },
+    "deleteMedias": {
+      "business_deletion_tested": false,
+      "selection_converter_rva": "0x372a310",
+      "argument_types": [
+        "number",
+        "string",
+        "string",
+        "string[]",
+        "string[]",
+        "Array<{albumId: string; lloc: string[]; batchid: string[]}>"
+      ],
+      "callback_rva": "0x3722010",
+      "selection_field_reads_verified_both_builds": true,
+      "static_build": "3.2.35-54395"
+    }
+  },
+  "live_session": {
+    "checked_date": "2026-11-30",
+    "qq_build": "3.2.34-53644",
+    "platform": "linux.x64",
+    "review_account_online_before_stop": true,
+    "status": "passed",
+    "copied_profile_fast_login": "rejected_as_expired",
+    "authentication": "qr_confirmed_by_maintainer",
+    "entry_point": "authenticated loopback WebUI and built-in OneBot debug actions",
+    "patched_session_checks_run": true,
+    "read_only_checks": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "checks": [
+        "webui_identity_and_core",
+        "onebot_identity",
+        "self_profile_fresh",
+        "friend_list",
+        "group_list_fresh",
+        "two_concurrent_group_reads",
+        "group_info",
+        "group_members"
+      ]
+    },
+    "original_review_container_restored": true,
+    "media_deleted": 0,
+    "original_review_health": "healthy",
+    "original_review_login": "online",
+    "original_review_account_matches_pretest": true,
+    "original_review_core_ready": true,
+    "cleanup": {
+      "disposable_containers_removed": 3,
+      "dedicated_networks_removed": 3,
+      "remote_job_and_copied_profile_removed": true
+    },
+    "mini_apps_launched": 0,
+    "messages_sent": 0
+  },
+  "limits": [
+    "Arity checks do not validate all field types, return values or business behavior.",
+    "35 unused declaration corrections retain unknown parameter semantics.",
+    "Windows, macOS and arm64 native runtimes were not tested.",
+    "Legacy version overloads and platform-only declarations were preserved.",
+    "No outgoing messages, comments, deletions or mini app launches.",
+    "No long-term session or anti-detection verification."
+  ],
+  "privacy": {
+    "account_identifiers_saved": false,
+    "message_contents_saved": false,
+    "credentials_saved": false
+  }
+}

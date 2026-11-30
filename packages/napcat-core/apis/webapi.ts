@@ -745,6 +745,7 @@ export class NTQQWebApi {
       qunId,
       albumId,
       [lloc],
+      [],
       []
     );
   }

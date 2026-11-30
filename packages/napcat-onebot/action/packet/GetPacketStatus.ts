@@ -21,7 +21,7 @@ export abstract class PacketSendAvailableDepends<PT, RT> extends OneBotAction<PT
   protected override async check (payload: PT): Promise<BaseCheckResult> {
     const schemaResult = await super.check(payload);
     if (!schemaResult.valid) return schemaResult;
-    if (!this.core.apis.PacketApi.available) {
+    if (!this.core.apis.PacketApi.sendAvailable) {
       return {
         valid: false,
         message: 'packetBackend发包能力不可用，请参照文档 https://napneko.github.io/config/advanced 和启动日志检查packetBackend状态或进行配置！' +

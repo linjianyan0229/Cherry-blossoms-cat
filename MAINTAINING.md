@@ -35,3 +35,4 @@ All changes to `main` go through a pull request and require explicit authorizati
 
 GitHub Actions may build and package authorized release tags. Project tests and type checking remain restricted to the designated isolated remote server as documented in [TESTING.md](TESTING.md).
 
+For each public release, add the user-facing changelog to `release-notes/vX.Y.Z.md` before tagging. The tag workflow publishes that file as the Release description and includes it in both ZIPs.

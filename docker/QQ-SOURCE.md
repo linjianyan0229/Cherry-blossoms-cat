@@ -3,7 +3,7 @@
 此 **0.0.1 公开** Docker 镜像包含完整解包的 Linux QQ **3.2.34-53644 amd64**。QQ 为腾讯提供的客户端，其版权、商标和使用条款仍属于相应权利人；本项目维护授权不等于 QQ 客户端的授权。使用者应遵守 QQ 客户端安装包中的条款。
 
 - 原始安装包：`QQ_3.2.34_260924_amd64_01.deb`
-- 下载来源：https://qqdl.gtimg.cn/qqfile/QQNT/9.9.36/beta/9ee04bef/linuxqq_3.2.34-53644_amd64.deb
+- 下载来源：https://qqdl.gtimg.cn/qqfile/qqntv2/9.9.36/release/9ee04bef/QQ_3.2.34_260924_amd64_01.deb
 - 官方版本来源：https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.36/release/9ee04bef/QQ_3.2.34_260924_amd64_01.deb
 - 文件字节数：`187185496`
 - SHA-256：`436c65e1dd28422e128a21cbddb5fe4e2e6c079d7f27fec2541e014d38cc336e`

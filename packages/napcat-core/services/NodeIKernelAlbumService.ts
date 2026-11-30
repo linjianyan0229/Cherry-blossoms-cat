@@ -34,7 +34,12 @@ export interface NodeIKernelAlbumService {
 
   addAlbum (arg1: unknown, arg2: unknown): unknown;// needs 2 arguments
 
-  deleteMedias (seq: number, group_code: string, album_id: string, media_ids: string[], ban_ids: unknown[]): Promise<unknown>;// needs 4 arguments
+  // Linux QQ 53644/54395: the sixth argument contains per-album media selections.
+  deleteMedias (seq: number, group_code: string, album_id: string, media_ids: string[], batch_ids: string[], selections: Array<{
+    albumId: string;
+    lloc: string[];
+    batchid: string[];
+  }>): Promise<unknown>;
 
   modifyAlbum (arg1: number, arg2: unknown, arg3: Array<unknown>[]): unknown;// needs 3 arguments
 
