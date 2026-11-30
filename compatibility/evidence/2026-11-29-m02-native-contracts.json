@@ -418,7 +418,14 @@
     "original_review_container_restored": true,
     "media_deleted": 0,
     "original_review_health": "healthy",
-    "original_review_login": "requires_reauthentication",
+    "original_review_login": "online",
+    "original_review_account_matches_pretest": true,
+    "original_review_core_ready": true,
+    "cleanup": {
+      "disposable_containers_removed": 3,
+      "dedicated_networks_removed": 3,
+      "remote_job_and_copied_profile_removed": true
+    },
     "mini_apps_launched": 0,
     "messages_sent": 0
   },
