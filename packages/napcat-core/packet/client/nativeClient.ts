@@ -30,8 +30,8 @@ export class NativePacketClient {
   }
 
   check (): boolean {
-    if (!this.napi2nativeLoader.loaded) {
-      this.logStack.pushLogWarn('NativePacketClient: Napi2NativeLoader 未成功加载');
+    if (!this.napi2nativeLoader.loaded || typeof this.napi2nativeLoader.nativeExports?.initHook !== 'function') {
+      this.logStack.pushLogWarn('NativePacketClient: 原生模块未加载或缺少初始化入口');
       return false;
     }
     return true;

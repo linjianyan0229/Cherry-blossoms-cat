@@ -81,7 +81,7 @@ export class Napi2NativeLoader {
     }
 
     try {
-      return this.nativeExports.initHook?.(send, recv) ?? false;
+      return this.nativeExports.initHook?.(send, recv) === true;
     } catch (error) {
       this.logger.logError('Napi2NativeLoader initHook 出错:', error);
       return false;
