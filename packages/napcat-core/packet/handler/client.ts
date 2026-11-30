@@ -66,7 +66,14 @@ export class NativePacketHandler {
     }
     const entry: ListenerEntry = { callback, once };
     this.listeners.get(key)!.add(entry);
-    return () => this.removeListener(key, callback);
+    return () => { this.removeEntry(key, entry); };
+  }
+
+  private removeEntry (key: string, entry: ListenerEntry): boolean {
+    const entries = this.listeners.get(key);
+    if (!entries?.delete(entry)) return false;
+    if (entries.size === 0) this.listeners.delete(key);
+    return true;
   }
 
   /**
@@ -78,7 +85,7 @@ export class NativePacketHandler {
 
     for (const entry of entries) {
       if (entry.callback === callback) {
-        return entries.delete(entry);
+        return this.removeEntry(key, entry);
       }
     }
     return false;
@@ -169,6 +176,7 @@ export class NativePacketHandler {
      * 触发监听器 - 按优先级触发: 精确匹配 > cmd匹配 > type匹配 > 全局
      */
   private emitPacket (type: PacketType, uin: string, cmd: string, seq: number, hex_data: string): void {
+    if (!this.listeners.size) return;
     const keys = [
       `exact:${type}:${cmd}`,  // 精确匹配
       `cmd:${cmd}`,            // cmd匹配
@@ -176,25 +184,17 @@ export class NativePacketHandler {
       'all',                    // 全局
     ];
 
-    for (const key of keys) {
-      const entries = this.listeners.get(key);
-      if (!entries) continue;
-
-      const toRemove: ListenerEntry[] = [];
+    // 在第一个回调前固定所有优先级的订阅；本次分发中取消的订阅仍然立即生效。
+    const batches = keys.map(key => [key, Array.from(this.listeners.get(key) ?? [])] as const);
+    for (const [key, entries] of batches) {
       for (const entry of entries) {
+        if (!this.listeners.get(key)?.has(entry)) continue;
+        if (entry.once) this.removeEntry(key, entry);
         try {
           entry.callback({ type, uin, cmd, seq, hex_data });
-          if (entry.once) {
-            toRemove.push(entry);
-          }
         } catch (error) {
           this.logger.logError('监听器回调执行出错:', error);
         }
-      }
-
-      // 移除一次性监听器
-      for (const entry of toRemove) {
-        entries.delete(entry);
       }
     }
   }

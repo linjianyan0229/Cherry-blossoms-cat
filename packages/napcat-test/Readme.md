@@ -4,6 +4,12 @@
 
 常规自动化测试不涉及账号登录。单独的真实会话验证仅使用维护者授权的测试账号，并遵守根目录 `TESTING.md` 的远端隔离要求。
 
+## M03 发包状态与监听器回归
+
+`NTQQPacketApi.available` 表示本次客户端初始化和业务健康检查均成功；仅依赖底层客户端的检查使用 `sendAvailable`。重新初始化会立即撤销上一会话；旧的异步结果不能恢复能力或覆盖新诊断。原生初始化入口必须可调用，且只有布尔值 `true` 表示成功。
+
+监听器按照事件开始时的订阅顺序及优先级分发；新增订阅从下一次事件生效，取消立即生效。`once` 在执行用户回调前注销。回归见 `packetLifecycle.test.ts` 与 `nativePacketClients.test.ts`，两者均不需要登录账号。
+
 ## M02 原生接口与回调契约回归
 
 `nativeContracts.test.ts` 覆盖 wrapper 路径、服务返回早于/晚于回调、服务拒绝、thenable、多回调超时、任务与定时器清理、checker 异常隔离及可选 Session 代理不重复执行。`callNormalEventV2` 只有在服务成功且校验通过、收到指定次数的匹配回调后才返回；超时拒绝，不返回部分成功。

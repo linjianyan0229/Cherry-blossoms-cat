@@ -83,6 +83,19 @@ describe('NativePacketClient', () => {
     expect(client.available).toBe(false);
   });
 
+  it.each([undefined, 'success', false])('rejects an incompatible module entry point (%s)', entry => {
+    vi.spyOn(process, 'dlopen').mockImplementation(module => { Object.assign(module, { exports: { initHook: entry } }); });
+    const loader = new Napi2NativeLoader({ logger });
+    const client = new NativePacketClient({} as NapCoreContext, {} as PacketLogger, { pushLogWarn: vi.fn() } as unknown as LogStack, loader);
+    expect(client.check()).toBe(false);
+  });
+
+  it.each([[true, true], [false, false], ['error', false], [1, false]])('accepts only a boolean true from the module (%s)', (result, expected) => {
+    vi.spyOn(process, 'dlopen').mockImplementation(module => { Object.assign(module, { exports: { initHook: () => result } }); });
+    const loader = new Napi2NativeLoader({ logger });
+    expect(loader.initHook('fixture-a', 'fixture-b')).toBe(expected);
+  });
+
   it.each(['success', 'failure', 'timeout'])('clears request timers after %s', async (outcome) => {
     vi.useFakeTimers();
     const { client, send } = fixture();

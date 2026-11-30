@@ -16,9 +16,10 @@
       "electron": "40.0.0",
       "node": "24.11.1",
       "package": {
-        "url": "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.36/beta/9ee04bef/linuxqq_3.2.34-53644_amd64.deb",
+        "url": "https://qqdl.gtimg.cn/qqfile/qqntv2/9.9.36/release/9ee04bef/QQ_3.2.34_260924_amd64_01.deb",
         "officialUrl": "https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.36/release/9ee04bef/QQ_3.2.34_260924_amd64_01.deb",
         "updateDate": "2026-09-24",
+        "downloadVerifiedOn": "2026-11-30",
         "sha256": "436c65e1dd28422e128a21cbddb5fe4e2e6c079d7f27fec2541e014d38cc336e",
         "bytes": 187185496
       },
@@ -34,10 +35,12 @@
       "verifiedOn": null,
       "runtime": "qq-electron",
       "package": {
-        "url": "https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.36/release/9ee04bef/QQ_3.2.34_260924_arm64_01.deb",
+        "url": "https://github.com/a1515333102/QQ-Releases/releases/download/9.9.36%2B3.2.34/QQ_3.2.34_260924_arm64_01.deb",
+        "officialUrl": "https://qqdl.gtimg.cn/qqfile/QQNTV2/9.9.36/release/9ee04bef/QQ_3.2.34_260924_arm64_01.deb",
         "updateDate": "2026-09-24",
-        "sha256": null,
-        "bytes": null
+        "downloadVerifiedOn": "2026-11-30",
+        "sha256": "181b895cb573548e396e54bb0548cca92ffdc1b1a4b018fa4551bb062385fdca",
+        "bytes": 207538924
       },
       "messagesVerified": false,
       "antiDetectionVerified": false
