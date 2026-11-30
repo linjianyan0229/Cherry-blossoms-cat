@@ -13,7 +13,6 @@ for /f "tokens=2*" %%a in ('reg query "HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\M
     goto :napcat_boot
 )
 echo QQ installation was not found in the registry.
-pause
 exit /b 1
 
 :napcat_boot
@@ -25,11 +24,9 @@ set "QQPath=%pathWithoutUninstall%QQ.exe"
 
 if not exist "%QQpath%" (
     echo provided QQ path is invalid
-    pause
     exit /b 1
 )
 
 "%NAPCAT_LAUNCHER_PATH%" "%QQPath%" "%NAPCAT_INJECT_PATH%" %*
 set "napcat_exit_code=%ERRORLEVEL%"
-pause
 exit /b %napcat_exit_code%

@@ -22,7 +22,7 @@ export interface IWorkerProcess {
   readonly stderr: Readable | null;
 
   postMessage (message: unknown): void;
-  kill (): boolean;
+  kill (signal?: NodeJS.Signals): boolean;
   on (event: string, listener: (...args: unknown[]) => void): void;
   once (event: string, listener: (...args: unknown[]) => void): void;
   off (event: string, listener: (...args: unknown[]) => void): void;
@@ -141,8 +141,8 @@ class NodeProcessManager implements IProcessManager {
         }
       },
 
-      kill (): boolean {
-        return child.kill();
+      kill (signal?: NodeJS.Signals): boolean {
+        return child.kill(signal);
       },
 
       on (event: string, listener: (...args: unknown[]) => void): void {
