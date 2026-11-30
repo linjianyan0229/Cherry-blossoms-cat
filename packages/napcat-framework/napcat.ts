@@ -125,9 +125,7 @@ export async function NCoreInitFramework (
     };
 
     loginListener.onQRCodeGetPicture = ({ qrcodeUrl }) => {
-      WebUiDataRuntime.setQQLoginQrcodeURL(qrcodeUrl);
-      WebUiDataRuntime.setQQLoginError('');
-      WebUiDataRuntime.setQQLoginPhase('waiting_qrcode');
+      if (!WebUiDataRuntime.receiveLoginQRCode(qrcodeUrl)) return;
       logger.log('[NapCat] [Framework] 二维码已更新, URL:', qrcodeUrl);
     };
 
@@ -135,7 +133,7 @@ export async function NCoreInitFramework (
       if (!loginContext.isLogined) {
         logger.logError('[NapCat] [Framework] [Login] QRCode Session Failed, ErrType:', errType, 'ErrCode:', errCode);
         if (errType === 1 && errCode === 3) {
-          WebUiDataRuntime.setQQLoginError('二维码已过期，请刷新');
+          WebUiDataRuntime.expireLoginQRCode();
         }
       }
     };
@@ -156,14 +154,14 @@ export async function NCoreInitFramework (
         WebUiDataRuntime.setQQQuickLoginList(list.map((item) => item.uin.toString()));
         WebUiDataRuntime.setQQNewLoginList(list);
       }).catch(e => logger.logError('[NapCat] [Framework] 获取登录列表失败:', e));
-      if (!loginContext.isLogined) {
+      if (!loginContext.isLogined && WebUiDataRuntime.prepareLoginQRCodeOnConnect()) {
         const requested = loginService.getQRCodePicture();
         logger.logWarn('[NapCat] [Framework] 登录服务连接完成，正在获取二维码', { requested, msfStatus: loginService.getMsfStatus() });
       }
     };
 
     loginListener.onQRCodeSessionUserScaned = () => {
-      WebUiDataRuntime.setQQLoginPhase('qrcode_scanned');
+      if (!WebUiDataRuntime.markLoginQRCodeScanned()) return;
       logger.log('[NapCat] [Framework] 二维码已被扫描，等待确认...');
     };
 
@@ -224,8 +222,6 @@ export async function NCoreInitFramework (
     isOnline: () => loaderObject.core.selfInfo.online === true,
     onOffline: (tips) => {
       WebUiDataRuntime.setQQLoginStatus(false);
-      // 下线后的二维码已失效，绝不能继续交给页面展示或扫码。
-      WebUiDataRuntime.setQQLoginQrcodeURL('');
       WebUiDataRuntime.setQQLoginError(tips);
       WebUiDataRuntime.setQQLoginPhase('reconnecting');
     },
@@ -262,7 +258,7 @@ function registerWebUiLoginCallbacks (
     loginContext.isLogined = false;
     const msfStatus = loginService.getMsfStatus();
     if (msfStatus === 2) {
-      WebUiDataRuntime.setQQLoginPhase('reconnecting');
+      // 这次连接是当前取码请求的一部分，直到取码、报错或超时才结束它。
       const connected = loginService.connect();
       logger.logWarn('[NapCat] [Framework] 登录服务离线，正在重连以获取二维码', { connected, msfStatus });
       if (!connected) {

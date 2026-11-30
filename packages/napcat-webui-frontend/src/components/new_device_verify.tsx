@@ -28,7 +28,9 @@ const NewDeviceVerify: React.FC<NewDeviceVerifyProps> = ({
   const [status, setStatus] = useState<QRStatus>('loading');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mountedRef = useRef(true);
+  const generation = useRef(0);
+  const verifiedCallback = useRef(onVerified);
+  useEffect(() => { verifiedCallback.current = onVerified; }, [onVerified]);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -37,13 +39,15 @@ const NewDeviceVerify: React.FC<NewDeviceVerifyProps> = ({
     }
   }, []);
 
-  const startPolling = useCallback((token: string) => {
+  const startPolling = useCallback((token: string, request: number) => {
     stopPolling();
+    let inFlight = false;
     pollTimerRef.current = setInterval(async () => {
-      if (!mountedRef.current) return;
+      if (request !== generation.current || inFlight) return;
+      inFlight = true;
       try {
         const result = await QQManager.pollNewDeviceQR(uin, token);
-        if (!mountedRef.current) return;
+        if (request !== generation.current) return;
         const s = result?.uint32_guarantee_status;
         if (s === 3) {
           setStatus('scanned');
@@ -51,42 +55,45 @@ const NewDeviceVerify: React.FC<NewDeviceVerifyProps> = ({
           stopPolling();
           setStatus('confirmed');
           const ntToken = result?.str_nt_succ_token || '';
-          onVerified(ntToken);
+          verifiedCallback.current(ntToken);
         }
         // s === 0 means still waiting, do nothing
       } catch {
         // Ignore poll errors, keep polling
+      } finally {
+        inFlight = false;
       }
     }, 2500);
-  }, [uin, onVerified, stopPolling]);
+  }, [uin, stopPolling]);
 
   const fetchQRCode = useCallback(async () => {
+    const request = ++generation.current;
+    stopPolling();
+    setQrUrl('');
     setStatus('loading');
     setErrorMsg('');
     try {
       const result = await QQManager.getNewDeviceQRCode(uin, jumpUrl);
-      if (!mountedRef.current) return;
-      if (result?.str_url) {
+      if (request !== generation.current) return;
+      if (result?.str_url && result.bytes_token) {
         setQrUrl(result.str_url);
         setStatus('waiting');
-        // bytes_token 用于轮询，如果 OIDB 未返回则用空字符串
-        startPolling(result.bytes_token || '');
+        startPolling(result.bytes_token, request);
       } else {
         setStatus('error');
         setErrorMsg('获取二维码失败，请重试');
       }
     } catch (e) {
-      if (!mountedRef.current) return;
+      if (request !== generation.current) return;
       setStatus('error');
       setErrorMsg((e as Error).message || '获取二维码失败');
     }
-  }, [uin, jumpUrl, startPolling]);
+  }, [uin, jumpUrl, startPolling, stopPolling]);
 
   useEffect(() => {
-    mountedRef.current = true;
     fetchQRCode();
     return () => {
-      mountedRef.current = false;
+      generation.current++;
       stopPolling();
     };
   }, [fetchQRCode, stopPolling]);

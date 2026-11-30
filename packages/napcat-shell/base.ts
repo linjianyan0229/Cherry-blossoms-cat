@@ -147,12 +147,14 @@ async function handleLogin (
   };
   loginListener.onLoginDisConnected = () => {
     context.isLogined = false;
+    if (WebUiDataRuntime.getQQLoginPhase() === 'reconnecting') return;
     WebUiDataRuntime.setQQLoginStatus(false);
     WebUiDataRuntime.setQQLoginPhase('offline');
     logger.logWarn('[Core] [Login] 登录服务已断开，将允许重新获取二维码');
   };
   loginListener.onLogoutSucceed = () => {
     context.isLogined = false;
+    if (WebUiDataRuntime.getQQLoginPhase() === 'reconnecting') return;
     WebUiDataRuntime.setQQLoginStatus(false);
     WebUiDataRuntime.setQQLoginPhase('offline');
   };
@@ -160,20 +162,19 @@ async function handleLogin (
     waitForNetworkConnection(loginService, logger).then(async () => {
       if (!context.loginFlowInitialized) {
         context.loginFlowInitialized = true;
+        // 首次连接也可能发生在一次登录服务断线之后。
+        if (WebUiDataRuntime.getQQLoginPhase() === 'offline') WebUiDataRuntime.prepareLoginQRCodeOnConnect();
         await handleLoginInner(context, logger, loginService, quickLoginUin, historyLoginList);
         return;
       }
-      if (!context.isLogined) {
-        WebUiDataRuntime.setQQLoginPhase('generating_qrcode');
+      if (!context.isLogined && WebUiDataRuntime.prepareLoginQRCodeOnConnect()) {
         const requested = loginService.getQRCodePicture();
         logger.logWarn('[Core] [Login] 登录服务重连完成，正在获取二维码', { requested, msfStatus: loginService.getMsfStatus() });
       }
     }).catch(e => logger.logError(e));
   };
   loginListener.onQRCodeGetPicture = ({ pngBase64QrcodeData, qrcodeUrl }) => {
-    WebUiDataRuntime.setQQLoginQrcodeURL(qrcodeUrl);
-    WebUiDataRuntime.setQQLoginError('');
-    WebUiDataRuntime.setQQLoginPhase('waiting_qrcode');
+    if (!WebUiDataRuntime.receiveLoginQRCode(qrcodeUrl)) return;
 
     const realBase64 = pngBase64QrcodeData.replace(/^data:image\/\w+;base64,/, '');
     const buffer = Buffer.from(realBase64, 'base64');
@@ -193,7 +194,7 @@ async function handleLogin (
   };
 
   loginListener.onQRCodeSessionUserScaned = () => {
-    WebUiDataRuntime.setQQLoginPhase('qrcode_scanned');
+    if (!WebUiDataRuntime.markLoginQRCodeScanned()) return;
     logger.log('[Core] [Login] 二维码已被扫描，等待确认...');
   };
 
@@ -203,8 +204,7 @@ async function handleLogin (
       if (errType === 1 && errCode === 3) {
         // 仅二维码过期时自动请求下一张二维码。账号被踢下线等其他错误
         // 需要由用户触发刷新，避免每两秒重复创建原生登录会话。
-        WebUiDataRuntime.setQQLoginError('二维码已过期，请刷新');
-        loginService.getQRCodePicture();
+        if (WebUiDataRuntime.expireLoginQRCode()) loginService.getQRCodePicture();
       }
     }
   };
@@ -835,8 +835,6 @@ export class NapCatShell {
       isOnline: () => this.core.selfInfo.online === true,
       onOffline: (tips) => {
         WebUiDataRuntime.setQQLoginStatus(false);
-        // 下线后的二维码已失效，绝不能继续交给页面展示或扫码。
-        WebUiDataRuntime.setQQLoginQrcodeURL('');
         WebUiDataRuntime.setQQLoginError(tips);
         WebUiDataRuntime.setQQLoginPhase('reconnecting');
       },

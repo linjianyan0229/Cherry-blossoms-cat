@@ -13,7 +13,9 @@ interface QrCodeLoginProps {
 }
 
 const QrCodeLogin: React.FC<QrCodeLoginProps> = ({ qrcode, loginError, onRefresh, isRefreshing = false, loginPhase, isRecoveringLoginService = false }) => {
-  const transitionMessage = loginPhase === 'qrcode_scanned'
+  const expired = /二维码.*(?:过期|失效)/.test(loginError || '');
+  const visibleCode = (!loginPhase || loginPhase === 'waiting_qrcode') && !isRecoveringLoginService && !isRefreshing && !expired ? qrcode : '';
+  const transitionMessage = loginPhase === 'qrcode_scanned' && !expired
     ? '二维码已扫描，等待手机确认…'
     : loginPhase === 'initializing'
       ? 'QQ 登录成功，正在启动 NapCat…'
@@ -33,7 +35,7 @@ const QrCodeLogin: React.FC<QrCodeLoginProps> = ({ qrcode, loginError, onRefresh
           </div>
         </div>
       )}
-      {loginError && !qrcode && !isRecoveringLoginService
+      {(loginError || loginPhase === 'offline') && !visibleCode && !transitionMessage
         ? (
           <div className='flex flex-col items-center py-4'>
             <div className='w-full flex justify-center mb-6'>
@@ -44,7 +46,7 @@ const QrCodeLogin: React.FC<QrCodeLoginProps> = ({ qrcode, loginError, onRefresh
             <div className='text-center space-y-2 px-4'>
               <div className='text-xl font-bold text-danger'>登录失败</div>
               <div className='text-default-600 text-sm leading-relaxed max-w-[300px]'>
-                {loginError}
+                {loginError || '登录服务已离线，可以重新获取二维码'}
               </div>
             </div>
             {onRefresh && (
@@ -71,15 +73,12 @@ const QrCodeLogin: React.FC<QrCodeLoginProps> = ({ qrcode, loginError, onRefresh
               </div>
             )}
             <div className='bg-white p-2 rounded-md w-fit mx-auto relative overflow-hidden'>
-              {!qrcode && (
-                <div className='absolute left-0 top-0 right-0 bottom-0 bg-white dark:bg-zinc-900 bg-opacity-90 backdrop-blur-sm flex items-center justify-center z-10'>
-                  <Spinner color='primary' />
-                </div>
-              )}
-              <QRCodeSVG key={qrcode} size={180} value={qrcode || ' '} />
+              {visibleCode
+                ? <QRCodeSVG key={visibleCode} size={180} value={visibleCode} />
+                : <div className='flex h-[180px] w-[180px] items-center justify-center'><Spinner color='primary' /></div>}
             </div>
-            <div className='mt-5 text-center text-default-500 text-sm'>请使用QQ或者TIM扫描上方二维码</div>
-            {onRefresh && qrcode && (
+            {visibleCode && <div className='mt-5 text-center text-default-500 text-sm'>请使用QQ或者TIM扫描上方二维码</div>}
+            {onRefresh && visibleCode && (
               <Button
                 className='mt-4'
                 variant='flat'
