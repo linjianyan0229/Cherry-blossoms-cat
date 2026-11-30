@@ -4,7 +4,7 @@
 
 已真实验证 Linux x64 的 QQ **3.2.34-53644**：QQ Electron **40.0.0** / Node **24.11.1**，原生 packet/napi 模块加载、packet 初始化、WebUI 鉴权和扫码等待阶段正常。Linux arm64 已有原生文件和版本参数映射，但尚未完成真机启动验证；其他 QQ 版本也需重新核对原生接口与偏移适配。旁路函数的整体成功返回不能证明六项检测绕过全部生效。
 
-**0.0.1** 的公开 Docker 包固定使用已完成登录验证的 **3.2.34-53644 x64**。QQ 运行时为 Electron 40.0.0 / Node 24.11.1；使用发行包前仍应按完整 QQ Build 核对兼容性。更新的 **3.2.35-54395 x64** packet/napi Hook 适配仍记录在 `LINUX_QQ_MAINTENANCE.md` 和 `compatibility/evidence/` 中，暂不作为本公开 Docker 包的固定客户端。
+**0.0.3** 的公开 Docker 包固定使用已完成登录验证的 **3.2.34-53644 x64**。QQ 运行时为 Electron 40.0.0 / Node 24.11.1；使用发行包前仍应按完整 QQ Build 核对兼容性。更新的 **3.2.35-54395 x64** packet/napi Hook 适配仍记录在 `LINUX_QQ_MAINTENANCE.md` 和 `compatibility/evidence/` 中，暂不作为本公开 Docker 包的固定客户端。
 
 ## 前置条件
 

@@ -1,6 +1,6 @@
 # Cherry-blossoms-cat Docker 公开包
 
-Docker 发行使用同一次 GitHub Actions 构建的 Shell ZIP，不重复编译项目。本轮 **0.0.1** 镜像只支持 **Linux amd64**，包含已完成登录验证的 **QQ 3.2.34-53644** 完整安装树、系统依赖和 Shell；QQ 核心运行于客户端自身的定制 Electron。尚未验证主动发送消息、长期事件推送或反检测效果。
+Docker 发行使用同一次 GitHub Actions 构建的 Shell ZIP，不重复编译项目。本轮 **0.0.3** 镜像只支持 **Linux amd64**，包含已完成登录验证的 **QQ 3.2.34-53644** 完整安装树、系统依赖和 Shell；QQ 核心运行于客户端自身的定制 Electron。尚未验证主动发送消息、长期事件推送或反检测效果。
 
 QQ **3.2.34-53644** 是本公开 Docker 包固定的已登录验证基线。部署使用独立项目和全新 profile，不自动替换已有已登录实例。构建清单中的 QQ pin 仍按最低启动验证等级审核，不能由镜像构建成功推断完整消息兼容。
 
@@ -50,7 +50,7 @@ bash ./update.sh
 
 ```bash
 sha256sum --check DOCKER-SHA256SUMS.txt
-docker load --input Cherry-blossoms-cat-Docker-linux-amd64-0.0.1.tar.gz
+docker load --input Cherry-blossoms-cat-Docker-linux-amd64-0.0.3.tar.gz
 # 解压部署 ZIP，并在其目录中执行；.env 必须使用离线包记录的版本标签。
 docker compose up -d --pull never cherry
 ```
@@ -60,7 +60,7 @@ docker compose up -d --pull never cherry
 部署包包含只读取归档的 `archive-config-digest.cjs`。在提供系统 Node.js 和 tar 的环境中，可按实际离线文件名执行：
 
 ```bash
-node ./archive-config-digest.cjs ../Cherry-blossoms-cat-Docker-linux-amd64-0.0.1.tar.gz
+node ./archive-config-digest.cjs ../Cherry-blossoms-cat-Docker-linux-amd64-0.0.3.tar.gz
 ```
 
 输出应与 `image.json` 的 `configDigest` 一致。读取器仅接受 `64位hash.json` 或 `blobs/sha256/64位hash` 配置路径，并核对路径摘要与真实文件 SHA-256；不解包到文件系统、不加载镜像或启动应用。该配置摘要与 `DOCKER-SHA256SUMS.txt` 的完整归档校验共同使用。

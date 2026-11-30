@@ -6,16 +6,16 @@
 
 ## 公开发行包
 
-GitHub Actions 会在推送 `v*` 版本标签时自动构建 Shell、Framework、Linux 启动包和 Linux amd64 Docker 安装包，并将它们作为 GitHub 正式发行版附件发布。首个公开版本使用标签 `v0.0.1`。
+GitHub Actions 会在推送 `v*` 版本标签时自动构建 Shell、Framework、Linux 启动包和 Linux amd64 Docker 安装包，并将它们作为 GitHub 正式发行版附件发布。本版为 [0.0.3](release-notes/v0.0.3.md)，更新日志列出了 M01–M03 修复、验证范围和升级方法。
 
 发布附件：
 
-- `Cherry-blossoms-cat-Shell-0.0.1.zip`：Shell 运行包
-- `Cherry-blossoms-cat-Framework-0.0.1.zip`：Framework 运行包
+- `Cherry-blossoms-cat-Shell-0.0.3.zip`：Shell 运行包
+- `Cherry-blossoms-cat-Framework-0.0.3.zip`：Framework 运行包
 - `SHA256SUMS.txt`：附件校验值
-- `Cherry-blossoms-cat-Docker-linux-amd64-0.0.1.tar.gz`：Linux amd64 离线镜像
-- `Cherry-blossoms-cat-Docker-deploy-0.0.1.zip`：Docker 部署安装包
-- `Cherry-blossoms-cat-Docker-image-0.0.1.json`、`DOCKER-SHA256SUMS.txt`：镜像来源与校验文件
+- `Cherry-blossoms-cat-Docker-linux-amd64-0.0.3.tar.gz`：Linux amd64 离线镜像
+- `Cherry-blossoms-cat-Docker-deploy-0.0.3.zip`：Docker 部署安装包
+- `Cherry-blossoms-cat-Docker-image-0.0.3.json`、`DOCKER-SHA256SUMS.txt`：镜像来源与校验文件
 
 构建工作流仅负责打包，不在 GitHub Runner 上执行测试。所有类型检查和项目测试都必须在 [指定的隔离测试服务器](TESTING.md) 上执行。
 
@@ -27,7 +27,7 @@ GitHub Actions 会在推送 `v*` 版本标签时自动构建 Shell、Framework�
 
 待更新记录绑定原安装目录和 Shell/Framework 类型，不能应用到另一个安装。如果核心文件被占用而留待启动时替换，替换发生时进程可能已经加载旧核心；此时启动日志会提示再次重启，随后核对 WebUI 的实际运行版本。
 
-这些修复随后续包含本 PR 的构建分发；已有 `0.0.1` 附件和已运行的旧实例不会因主分支合并自动改变。
+已运行的实例需要主动升级并重启，才会使用新版本。
 
 ## 主要功能
 
@@ -50,11 +50,11 @@ GitHub Actions 会在推送 `v*` 版本标签时自动构建 Shell、Framework�
 
 本维护分支新增 `launcher-linux.sh`，使用 Linux QQ 自身的定制 Electron 运行核心，并在专用工作目录准备完整 QQ 副本。它支持显式 QQ 数据目录、Xvfb、仅准备文件和恢复入口。使用方法见 [Linux 启动说明](packages/napcat-shell-loader/LINUX.md)，构建包中也包含 `LINUX.md`。系统 Node.js 20+ 只负责文件准备。
 
-新启动器将随后续 Shell 构建包分发；已有的 `0.0.1` 发行附件不含这个入口。运行验证仍须遵守 [TESTING.md](TESTING.md)。
+`0.0.3` 的 Shell 包包含此启动器。运行验证仍须遵守 [TESTING.md](TESTING.md)。
 
 ## QQ/NTQQ 版本兼容
 
-Cherry-blossoms-cat 发行版本 `0.0.1` 与 QQ/NTQQ 客户端的版本号是两套独立版本。客户端更新后，应依据完整 QQ 版本、Build、操作系统和架构检查版本参数、`wrapper.node` 接口与 native hook 适配，不能仅凭 TypeScript 构建成功认定客户端兼容。详细维护要点见 [MAINTAINING.md](MAINTAINING.md)。
+Cherry-blossoms-cat 发行版本 `0.0.3` 与 QQ/NTQQ 客户端的版本号是两套独立版本。客户端更新后，应依据完整 QQ 版本、Build、操作系统和架构检查版本参数、`wrapper.node` 接口与 native hook 适配，不能仅凭 TypeScript 构建成功认定客户端兼容。详细维护要点见 [MAINTAINING.md](MAINTAINING.md)。
 
 Linux 维护清单记录在 [compatibility/linux-qq.json](compatibility/linux-qq.json)。`3.2.34-53644` x64 已完成隔离环境中的扫码登录和核心在线验证；arm64 只核对了映射。`3.2.35-54395` x64 已补齐原生发包与 Napi hook 偏移，在独立隔离实例中完成扫码登录、双向协议回调以及最近联系人、群历史和按 ID 读取消息的验证。尚未验证主动发送消息、长期事件推送或反检测效果；不据此宣称完整兼容。详细适配记录和验证边界见 [Linux QQ 版本维护](LINUX_QQ_MAINTENANCE.md)。
 

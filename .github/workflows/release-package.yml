@@ -9,7 +9,7 @@ on:
       version:
         description: 公开发行版本号
         required: true
-        default: 0.0.1
+        default: 0.0.3
         type: string
 
 permissions:
@@ -108,6 +108,7 @@ jobs:
             package_dir="packages/napcat-${target}/dist"
             cp LICENSE README.md MAINTAINING.md TESTING.md CONTRIBUTING.md DOCKER.md "$package_dir/"
             cp LINUX_QQ_MAINTENANCE.md "$package_dir/"
+            cp -R release-notes "$package_dir/"
             plugin_dir="$package_dir/plugins/napcat-plugin-builtin"
             mkdir -p "$plugin_dir"
             cp packages/napcat-plugin-builtin/dist/index.mjs packages/napcat-plugin-builtin/package.json "$plugin_dir/"
@@ -117,6 +118,7 @@ jobs:
             mkdir -p "$package_dir/compatibility/evidence"
             cp compatibility/evidence/linux-qq-54395-native.json "$package_dir/compatibility/evidence/"
             cp compatibility/evidence/linux-qq-54395-login.json "$package_dir/compatibility/evidence/"
+            cp compatibility/evidence/2026-11-29-m02-native-contracts.json "$package_dir/compatibility/evidence/"
             while IFS= read -r -d '' license; do
               install -D "$license" "$package_dir/licenses/$license"
             done < <(find packages -type d \( -name node_modules -o -name dist \) -prune -o -type f \( -iname 'LICENSE' -o -iname 'LICENSE.*' -o -iname 'COPYING' \) -print0)
@@ -175,20 +177,11 @@ jobs:
           name: Cherry-blossoms-cat 正式版 ${{ github.ref_name }}
           prerelease: false
           fail_on_unmatched_files: true
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             Cherry-blossoms-cat-*.zip
             SHA256SUMS.txt
-          body: |
-            Cherry-blossoms-cat 正式版本。此工作流自动构建并打包 Shell、Framework、Linux 启动包和 Linux amd64 Docker 安装包，不运行项目测试或启动 QQ。
-
-            所有项目测试仅在维护者指定的隔离服务器上运行；请先核对相应 QQ/NTQQ 版本兼容性。
-
-            本轮 Docker 固定使用已完成扫码登录和核心在线验证的 Linux QQ 3.2.34-53644 amd64。验证范围不代表主动发送消息、长期事件推送或反检测效果；使用前仍应核对目标 QQ/NTQQ 版本兼容性。
-
-            Docker job 成功后追加离线镜像、部署 ZIP 和来源/校验文件。部署 .env 锁定本发行的完整版本，默认使用独立项目和全新 profile；更新需修改目标版本后执行 update.sh，不更动既有已登录实例。
-
-            GHCR latest 代表最近成功发布的公开构建，旧标签重跑或不同标签并发可改变它，不保证最高语义版本。镜像不自动跟进 QQ；个人部署请使用完整版本或 registry digest。
+          body_path: release-notes/${{ github.ref_name }}.md
 
   build-docker:
     name: 构建 Linux amd64 Docker 安装包
