@@ -20,6 +20,8 @@ pnpm --filter napcat-test run test --run nativeServiceSignatures.test.ts groupAl
 
 2026-11-29 修补验证：原始 M02 探针由 12/20 变为 20/20 通过；新增常规回归 37 项通过。53644、54395 Linux x64 各核对 1,218 个原生参数数量，37 处偏差全部消除；每版两个专项文件共 6 项通过。全量测试 1,032 项通过、4 项条件跳过，其中两项原生测试随后在两版 QQ 补测通过，实际 ZIP 用例补测 27/27 通过，Windows 批处理仍未运行。全项目类型检查、改动 TypeScript 文件 ESLint、Linux 维护测试 7/7、WebUI/Shell 构建通过。Linux 启动器测试需要可执行的临时目录；本轮将 `TMPDIR` 指向隔离 scratch，保留 `/tmp` 的限制。
 
+2026-11-30 使用维护者扫码的测试账号，在 Linux x64 QQ 3.2.34-53644 的隔离实例完成 8/8 项只读验证。WebUI 核心在线，WebUI 与 OneBot 均返回预期账号；本人资料、好友列表、强制刷新群列表、群资料及群成员均可读取。两次并发强制刷新群列表都从原生回调返回，群号集合一致。此轮没有调用媒体删除或小程序启动，也未在 54395 上验证登录会话。
+
 参数个数一致不代表全部字段、返回值和业务能力已验证；35 处无当前业务调用的声明使用 `unknown` 标注未验证字段，不能视为完整类型支持。保留 `getBuddyListV2` 的旧 Build 重载及会话旧版后备分支。证据见 [`2026-11-29-m02-native-contracts.json`](../../compatibility/evidence/2026-11-29-m02-native-contracts.json)。
 
 ## QQ 版本身份回归
