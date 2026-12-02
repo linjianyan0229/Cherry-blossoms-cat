@@ -188,12 +188,8 @@ export const setAutoLoginAccountHandler: RequestHandler = async (req, res) => {
 
 // 刷新QQ登录二维码
 export const QQRefreshQRcodeHandler: RequestHandler = async (_, res) => {
-  // 与 CheckLoginStatus 保持一致：运行时登录标记可能在账号下线后
-  // 尚未同步，但 core.selfInfo.online 已能反映实际在线状态。
-  const oneBotContext = WebUiDataRuntime.getOneBotContext();
-  const isOnline = oneBotContext?.core?.selfInfo?.online === true;
-  if (WebUiDataRuntime.getQQLoginStatus() && isOnline) {
-    // 已经登录
+  // 手机确认后即停止取码；等待 Core 就绪只影响页面何时跳转。
+  if (WebUiDataRuntime.getQQLoginStatus()) {
     return sendError(res, 'QQ Is Logined');
   }
   // 被踢下线后，后台会从 KickedOffLine 事件异步重启 Worker。不要在这个
