@@ -134,6 +134,8 @@ export async function NCoreInitFramework (
         logger.logError('[NapCat] [Framework] [Login] QRCode Session Failed, ErrType:', errType, 'ErrCode:', errCode);
         if (errType === 1 && errCode === 3) {
           WebUiDataRuntime.expireLoginQRCode();
+        } else {
+          WebUiDataRuntime.failLoginQRCode(errType, errCode);
         }
       }
     };

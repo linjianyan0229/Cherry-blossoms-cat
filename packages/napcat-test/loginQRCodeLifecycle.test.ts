@@ -69,3 +69,47 @@ test('a hung native request has a deadline; retry accepts a synchronous picture'
   runtime.setRefreshQRCodeCallback(async () => { runtime.receiveLoginQRCode('synchronous'); });
   await expect(runtime.refreshQRCode()).resolves.toBe('synchronous');
 });
+
+test('native failure after scanning clears the code and allows an explicit retry', async () => {
+  runtime.receiveLoginQRCode('phone-confirmation');
+  runtime.markLoginQRCodeScanned();
+  expect(runtime.failLoginQRCode(1, 10)).toBe(true);
+  expect(runtime.getQQLoginStatus()).toBe(false);
+  expect(runtime.getQQLoginPhase()).toBe('offline');
+  expect(runtime.getQQLoginQrcodeURL()).toBe('');
+  expect(runtime.getQQLoginError()).toContain('1/10');
+  expect(runtime.receiveLoginQRCode('phone-confirmation')).toBe(false);
+  expect(runtime.receiveLoginQRCode('late-picture')).toBe(false);
+  expect(runtime.markLoginQRCodeScanned()).toBe(false);
+  runtime.setRefreshQRCodeCallback(async () => { runtime.receiveLoginQRCode('phone-retry'); });
+  await expect(runtime.refreshQRCode()).resolves.toBe('phone-retry');
+  expect(runtime.getQQLoginError()).toBe('');
+});
+
+test('an old session failure while requesting a replacement cannot cancel the new request', async () => {
+  runtime.receiveLoginQRCode('replace-before-error');
+  const replacement = runtime.refreshQRCode();
+  expect(runtime.failLoginQRCode(1, 10)).toBe(false);
+  expect(runtime.getQQLoginPhase()).toBe('generating_qrcode');
+  runtime.receiveLoginQRCode('replace-after-error');
+  await expect(replacement).resolves.toBe('replace-after-error');
+  expect(runtime.getQQLoginError()).toBe('');
+});
+
+test.each(['initializing', 'ready'] as const)('a late native session failure cannot roll back %s', phase => {
+  runtime.setQQLoginError('');
+  runtime.setQQLoginStatus(true);
+  runtime.setQQLoginPhase(phase);
+  expect(runtime.failLoginQRCode(1, 10)).toBe(false);
+  expect(runtime.getQQLoginStatus()).toBe(true);
+  expect(runtime.getQQLoginPhase()).toBe(phase);
+  expect(runtime.getQQLoginError()).toBe('');
+});
+
+test('native failure cannot replace recovery state or its error', () => {
+  runtime.setQQLoginError('recovery');
+  runtime.setQQLoginPhase('reconnecting');
+  expect(runtime.failLoginQRCode(1, 10)).toBe(false);
+  expect(runtime.getQQLoginPhase()).toBe('reconnecting');
+  expect(runtime.getQQLoginError()).toBe('recovery');
+});

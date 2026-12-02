@@ -160,6 +160,18 @@ export const WebUiDataRuntime = {
     return true;
   },
 
+  failLoginQRCode (errType: number, errCode: number): boolean {
+    const phase = LoginRuntime.QQLoginPhase;
+    // 失败回调没有会话 ID；换码期间的回调可能属于旧码，不能取消新请求。
+    if (LoginRuntime.QQLoginStatus || !LoginRuntime.QQQRCodeURL ||
+      (phase !== 'waiting_qrcode' && phase !== 'qrcode_scanned')) return false;
+    const error = `二维码登录失败（错误码 ${errType}/${errCode}），请重新获取二维码后扫码`;
+    LoginRuntime.QQLoginError = error;
+    retireQRCode();
+    LoginRuntime.QQLoginPhase = 'offline';
+    return true;
+  },
+
   getQQLoginQrcodeURL (): LoginRuntimeType['QQQRCodeURL'] {
     return LoginRuntime.QQQRCodeURL;
   },

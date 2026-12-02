@@ -205,6 +205,9 @@ async function handleLogin (
         // 仅二维码过期时自动请求下一张二维码。账号被踢下线等其他错误
         // 需要由用户触发刷新，避免每两秒重复创建原生登录会话。
         if (WebUiDataRuntime.expireLoginQRCode()) loginService.getQRCodePicture();
+      } else {
+        // 确认后也可能收到原生失败事件，必须退出等待，允许用户重新扫码。
+        WebUiDataRuntime.failLoginQRCode(errType, errCode);
       }
     }
   };
