@@ -436,10 +436,8 @@ export class NapCatOneBot11Adapter {
     const buddyListener = new NodeIKernelBuddyListener();
 
     buddyListener.onBuddyReqChange = async (reqs) => {
-      this.core.apis.FriendApi.clearBuddyReqUnreadCnt();
-      for (let i = 0; i < reqs.unreadNums; i++) {
-        const req = reqs.buddyReqs[i];
-        if (!req) continue;
+      await this.core.apis.FriendApi.clearBuddyReqUnreadCnt().catch(e => this.context.logger.logWarn('清除好友请求未读数失败', e));
+      for (const req of reqs.buddyReqs) {
         if (!!req.isInitiator || (req.isDecide && req.reqType !== BuddyReqType.KMEINITIATORWAITPEERCONFIRM) || !req.isUnread) {
           continue;
         }
@@ -468,15 +466,12 @@ export class NapCatOneBot11Adapter {
 
     groupListener.onGroupNotifiesUpdated = async (_, notifies) => {
       await this.core.apis.GroupApi.clearGroupNotifiesUnreadCount(false);
-      if (!notifies[0]?.type) return;
-      if (
-        ![
+      for (const notify of notifies) {
+        if ([
           GroupNotifyMsgType.SET_ADMIN,
           GroupNotifyMsgType.CANCEL_ADMIN_NOTIFY_CANCELED,
           GroupNotifyMsgType.CANCEL_ADMIN_NOTIFY_ADMIN,
-        ].includes(notifies[0]?.type)
-      ) {
-        for (const notify of notifies) {
+        ].includes(notify.type)) continue;
           const notifyTime = parseInt(notify.seq) / 1000 / 1000;
           // log(`群通知时间${notifyTime}`, `启动时间${this.bootTime}`);
           if (notifyTime < this.bootTime) {
@@ -548,7 +543,6 @@ export class NapCatOneBot11Adapter {
                 this.context.logger.logError('处理邀请本人加群失败', e)
               );
           }
-        }
       }
     };
     this.context.session
@@ -600,7 +594,7 @@ export class NapCatOneBot11Adapter {
           }
         }
         if (msgMap.size > 0) {
-          this.networkManager.emitEventByNames(msgMap);
+          await this.networkManager.emitEventByNames(msgMap);
         } else if (this.networkManager.hasActiveAdapters()) {
           this.context.logger.logDebug('没有可用的网络适配器发送消息，消息内容:', message);
         }
@@ -750,7 +744,7 @@ export class NapCatOneBot11Adapter {
 
   private async emitRecallMsg (message: RawMessage, element: MessageElement) {
     const peer: Peer = { chatType: message.chatType, peerUid: message.peerUid, guildId: '' };
-    const oriMessageId = MessageUnique.getShortIdByMsgId(message.msgId) ?? MessageUnique.createUniqueMsgId(peer, message.msgId);
+    const oriMessageId = MessageUnique.createUniqueMsgId(peer, message.msgId);
     if (message.chatType === ChatType.KCHATTYPEC2C) {
       return await this.emitFriendRecallMsg(message, oriMessageId, element);
     } else if (message.chatType === ChatType.KCHATTYPEGROUP) {

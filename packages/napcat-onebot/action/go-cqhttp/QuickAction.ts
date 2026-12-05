@@ -19,11 +19,11 @@ const SenderSchema = Type.Object({
 const QuickActionSchema = Type.Object({
   reply: Type.Optional(OB11MessageMixTypeSchema),
   auto_escape: Type.Optional(Type.Boolean({ description: '是否作为纯文本发送' })),
-  at_sender: Type.Optional(Type.Boolean({ description: '是否 @ 发送者' })),
+  at_sender: Type.Optional(Type.Boolean({ default: true, description: '是否 @ 发送者，匿名消息除外' })),
   delete: Type.Optional(Type.Boolean({ description: '是否撤回该消息' })),
   kick: Type.Optional(Type.Boolean({ description: '是否踢出发送者' })),
   ban: Type.Optional(Type.Boolean({ description: '是否禁言发送者' })),
-  ban_duration: Type.Optional(Type.Number({ description: '禁言时长' })),
+  ban_duration: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, default: 1800, description: '禁言秒数，0 解除禁言' })),
   approve: Type.Optional(Type.Boolean({ description: '是否同意请求/加群' })),
   remark: Type.Optional(Type.String({ description: '好友备注' })),
   reason: Type.Optional(Type.String({ description: '拒绝理由' })),
@@ -38,6 +38,9 @@ const QuickActionEventSchema = Type.Object({
   sub_type: Type.Optional(Type.String({ description: '消息子类型' })),
   user_id: Type.String({ description: '发送者 QQ 号' }),
   group_id: Type.Optional(Type.String({ description: '群号' })),
+  anonymous: Type.Optional(Type.Union([Type.Null(), Type.Object({ id: Type.Number(), name: Type.String(), flag: Type.String() })])),
+  request_type: Type.Optional(Type.Union([Type.Literal('friend'), Type.Literal('group')])),
+  flag: Type.Optional(Type.String({ description: '请求标识' })),
   message_id: Type.Optional(Type.Number({ description: '消息 ID' })),
   message_seq: Type.Optional(Type.Number({ description: '消息序列号' })),
   real_id: Type.Optional(Type.Number({ description: '真实消息 ID' })),
@@ -71,8 +74,6 @@ export class GoCQHTTPHandleQuickAction extends OneBotAction<GoCQHTTPHandleQuickA
   override returnExample = GoCQHTTPActionsExamples.QuickAction.response;
 
   async _handle (payload: GoCQHTTPHandleQuickActionPayload): Promise<void> {
-    this.obContext.apis.QuickActionApi
-      .handleQuickOperation(payload.context, payload.operation)
-      .catch(e => this.core.context.logger.logError(e));
+    await this.obContext.apis.QuickActionApi.handleQuickOperation(payload.context, payload.operation);
   }
 }

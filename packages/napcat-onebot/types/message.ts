@@ -396,9 +396,15 @@ export const OB11MessageSchema = Type.Object({
   user_id: Type.Union([Type.Number(), Type.String()], { description: '发送者QQ号' }),
   group_id: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '群号' })),
   group_name: Type.Optional(Type.String({ description: '群名称' })),
+  anonymous: Type.Optional(Type.Union([Type.Null(), Type.Object({
+    id: Type.Number(),
+    name: Type.String(),
+    flag: Type.String(),
+  })], { description: '匿名发送者；普通群消息为 null，私聊省略' })),
   message_type: Type.Union([Type.Literal('private'), Type.Literal('group')], { description: '消息类型' }),
   sub_type: Type.Optional(Type.Union([
     Type.Literal('friend'),
+    Type.Literal('other'),
     Type.Literal('group'),
     Type.Literal('normal'),
   ], { description: '消息子类型' })),
