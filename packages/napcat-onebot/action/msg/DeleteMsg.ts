@@ -2,6 +2,7 @@ import { ActionName } from '@/napcat-onebot/action/router';
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
 import { MessageUnique } from 'napcat-common/src/message-unique';
 import { Static, Type } from '@sinclair/typebox';
+import { assertNativeSuccess } from '../contract';
 
 const PayloadSchema = Type.Object({
   message_id: Type.Union([Type.Number(), Type.String()], { description: '消息ID' }),
@@ -29,10 +30,21 @@ class DeleteMsg extends OneBotAction<PayloadType, ReturnType> {
   async _handle (payload: PayloadType) {
     const msg = MessageUnique.getMsgIdAndPeerByShortId(Number(payload.message_id));
     if (msg) {
-      this.obContext.recallEventCache.set(msg.MsgId, setTimeout(() => {
+      clearTimeout(this.obContext.recallEventCache.get(msg.MsgId));
+      const timer = setTimeout(() => {
         this.obContext.recallEventCache.delete(msg.MsgId);
-      }, 5000));
-      await this.core.apis.MsgApi.recallMsg(msg.Peer, msg.MsgId);
+      }, 5000);
+      this.obContext.recallEventCache.set(msg.MsgId, timer);
+      try {
+        const result = await this.core.apis.MsgApi.recallMsg(msg.Peer, msg.MsgId);
+        assertNativeSuccess(result?.[0], this.actionName);
+      } catch (error) {
+        if (this.obContext.recallEventCache.get(msg.MsgId) === timer) {
+          clearTimeout(timer);
+          this.obContext.recallEventCache.delete(msg.MsgId);
+        }
+        throw error;
+      }
       return null;
     } else {
       throw new Error('Recall failed');

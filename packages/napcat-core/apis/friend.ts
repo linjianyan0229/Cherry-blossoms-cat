@@ -95,7 +95,7 @@ export class NTQQFriendApi {
   }
 
   async handleFriendRequest (notify: FriendRequest, accept: boolean) {
-    this.context.session.getBuddyService()?.approvalFriendRequest({
+    return this.context.session.getBuddyService().approvalFriendRequest({
       friendUid: notify.friendUid,
       reqTime: notify.reqTime,
       accept,

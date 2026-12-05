@@ -1,6 +1,7 @@
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
 import { ActionName } from '@/napcat-onebot/action/router';
 import { Type, Static } from '@sinclair/typebox';
+import { getOneBotStatus } from '@/napcat-onebot/helper/status';
 
 export const GetStatusReturnSchema = Type.Object({
   online: Type.Boolean({ description: '是否在线' }),
@@ -26,8 +27,7 @@ export default class GetStatus extends OneBotAction<void, GetStatusReturnType> {
 
   async _handle (): Promise<GetStatusReturnType> {
     return {
-      online: !!this.core.selfInfo.online,
-      good: true,
+      ...getOneBotStatus(this.core),
       stat: {},
     };
   }

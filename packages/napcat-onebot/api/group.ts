@@ -264,9 +264,9 @@ export class OneBotGroupApi {
   async parseEssenceMsg (msg: RawMessage, jsonStr: string) {
     const json = JSON.parse(jsonStr);
     const searchParams = new URL(json.items[0].jp).searchParams;
-    const msgSeq = searchParams.get('msgSeq')!;
+    const msgSeq = searchParams.get('msgSeq');
     const Group = searchParams.get('groupCode');
-    if (!Group) return undefined;
+    if (!Group || !msgSeq || Group !== msg.peerUid) return undefined;
     // const businessId = searchParams.get('businessid');
     const Peer = {
       guildId: '',
@@ -276,12 +276,13 @@ export class OneBotGroupApi {
     const msgData = await this.core.apis.MsgApi.getMsgsBySeqAndCount(Peer, msgSeq.toString(), 1, true, true);
     const msgList = (await this.core.apis.WebApi.getGroupEssenceMsgAll(Group)).flatMap((e) => e.data.msg_list);
     const realMsg = msgList.find((e) => e.msg_seq.toString() === msgSeq);
-    if (msgData.msgList[0]) {
+    const target = msgData.msgList.find(item => item.msgSeq === msgSeq);
+    if (target) {
       return new OB11GroupEssenceEvent(
         this.core,
         parseInt(msg.peerUid),
-        MessageUnique.getShortIdByMsgId(msgData.msgList[0].msgId)!,
-        parseInt(msgData.msgList[0].senderUin ?? await this.core.apis.UserApi.getUinByUidV2(msgData.msgList[0].senderUid)),
+        MessageUnique.createUniqueMsgId(Peer, target.msgId),
+        parseInt(target.senderUin ?? await this.core.apis.UserApi.getUinByUidV2(target.senderUid)),
         parseInt(realMsg?.add_digest_uin ?? '0')
       );
     }
