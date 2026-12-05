@@ -472,77 +472,77 @@ export class NapCatOneBot11Adapter {
           GroupNotifyMsgType.CANCEL_ADMIN_NOTIFY_CANCELED,
           GroupNotifyMsgType.CANCEL_ADMIN_NOTIFY_ADMIN,
         ].includes(notify.type)) continue;
-          const notifyTime = parseInt(notify.seq) / 1000 / 1000;
-          // log(`群通知时间${notifyTime}`, `启动时间${this.bootTime}`);
-          if (notifyTime < this.bootTime) {
-            continue;
-          }
-          const flag = notify.seq;
-          this.context.logger.logDebug('收到群通知', notify);
-          if (
-            [GroupNotifyMsgType.REQUEST_JOIN_NEED_ADMINI_STRATOR_PASS].includes(notify.type) &&
+        const notifyTime = parseInt(notify.seq) / 1000 / 1000;
+        // log(`群通知时间${notifyTime}`, `启动时间${this.bootTime}`);
+        if (notifyTime < this.bootTime) {
+          continue;
+        }
+        const flag = notify.seq;
+        this.context.logger.logDebug('收到群通知', notify);
+        if (
+          [GroupNotifyMsgType.REQUEST_JOIN_NEED_ADMINI_STRATOR_PASS].includes(notify.type) &&
             notify.status === GroupNotifyMsgStatus.KUNHANDLE
-          ) {
-            this.context.logger.logDebug('有加群请求');
-            try {
-              const requestUin = await this.core.apis.UserApi.getUinByUidV2(notify.user1.uid);
-              const groupRequestEvent = new OB11GroupRequestEvent(
-                this.core,
-                parseInt(notify.group.groupCode),
-                parseInt(requestUin),
-                'add',
-                notify.postscript,
-                flag
-              );
-              this.networkManager
-                .emitEvent(groupRequestEvent)
-                .catch((e) =>
-                  this.context.logger.logError('处理加群请求失败', e)
-                );
-            } catch (e) {
-              this.context.logger.logError(
-                '获取加群人QQ号失败 Uid:',
-                notify.user1.uid,
-                e
-              );
-            }
-          } else if (
-            notify.type === GroupNotifyMsgType.INVITED_BY_MEMBER &&
-            notify.status === GroupNotifyMsgStatus.KUNHANDLE
-          ) {
-            this.context.logger.logDebug(`收到邀请我加群通知:${notify}`);
-            const groupInviteEvent = new OB11GroupRequestEvent(
+        ) {
+          this.context.logger.logDebug('有加群请求');
+          try {
+            const requestUin = await this.core.apis.UserApi.getUinByUidV2(notify.user1.uid);
+            const groupRequestEvent = new OB11GroupRequestEvent(
               this.core,
-              +notify.group.groupCode,
-              +await this.core.apis.UserApi.getUinByUidV2(notify.user2.uid),
-              'invite',
-              notify.postscript,
-              flag
-            );
-            this.networkManager
-              .emitEvent(groupInviteEvent)
-              .catch((e) =>
-                this.context.logger.logError('处理邀请本人加群失败', e)
-              );
-          } else if (
-            notify.type === GroupNotifyMsgType.INVITED_NEED_ADMINI_STRATOR_PASS &&
-            notify.status === GroupNotifyMsgStatus.KUNHANDLE
-          ) {
-            this.context.logger.logDebug(`收到群员邀请加群通知:${notify}`);
-            const groupInviteEvent = new OB11GroupRequestEvent(
-              this.core,
-              +notify.group.groupCode,
-              +await this.core.apis.UserApi.getUinByUidV2(notify.user1.uid),
+              parseInt(notify.group.groupCode),
+              parseInt(requestUin),
               'add',
               notify.postscript,
               flag
             );
             this.networkManager
-              .emitEvent(groupInviteEvent)
+              .emitEvent(groupRequestEvent)
               .catch((e) =>
-                this.context.logger.logError('处理邀请本人加群失败', e)
+                this.context.logger.logError('处理加群请求失败', e)
               );
+          } catch (e) {
+            this.context.logger.logError(
+              '获取加群人QQ号失败 Uid:',
+              notify.user1.uid,
+              e
+            );
           }
+        } else if (
+          notify.type === GroupNotifyMsgType.INVITED_BY_MEMBER &&
+            notify.status === GroupNotifyMsgStatus.KUNHANDLE
+        ) {
+          this.context.logger.logDebug(`收到邀请我加群通知:${notify}`);
+          const groupInviteEvent = new OB11GroupRequestEvent(
+            this.core,
+            +notify.group.groupCode,
+            +await this.core.apis.UserApi.getUinByUidV2(notify.user2.uid),
+            'invite',
+            notify.postscript,
+            flag
+          );
+          this.networkManager
+            .emitEvent(groupInviteEvent)
+            .catch((e) =>
+              this.context.logger.logError('处理邀请本人加群失败', e)
+            );
+        } else if (
+          notify.type === GroupNotifyMsgType.INVITED_NEED_ADMINI_STRATOR_PASS &&
+            notify.status === GroupNotifyMsgStatus.KUNHANDLE
+        ) {
+          this.context.logger.logDebug(`收到群员邀请加群通知:${notify}`);
+          const groupInviteEvent = new OB11GroupRequestEvent(
+            this.core,
+            +notify.group.groupCode,
+            +await this.core.apis.UserApi.getUinByUidV2(notify.user1.uid),
+            'add',
+            notify.postscript,
+            flag
+          );
+          this.networkManager
+            .emitEvent(groupInviteEvent)
+            .catch((e) =>
+              this.context.logger.logError('处理邀请本人加群失败', e)
+            );
+        }
       }
     };
     this.context.session

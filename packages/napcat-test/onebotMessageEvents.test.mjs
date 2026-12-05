@@ -20,6 +20,8 @@ import { NapCatOneBot11Adapter } from '../napcat-onebot/index';
 import GetStatus from '../napcat-onebot/action/system/GetStatus';
 import { OB11HeartbeatEvent } from '../napcat-onebot/event/meta/OB11HeartbeatEvent';
 import { OB11WebSocketClientAdapter } from '../napcat-onebot/network/websocket-client';
+import { OB11WebSocketServerAdapter } from '../napcat-onebot/network/websocket-server';
+import { OB11HttpServerAdapter } from '../napcat-onebot/network/http-server';
 import { LifeCycleSubType, OB11LifeCycleEvent } from '../napcat-onebot/event/meta/OB11LifeCycleEvent';
 import { normalize } from '../napcat-onebot/action/msg/SendMsg';
 import GetMsg from '../napcat-onebot/action/msg/GetMsg';
@@ -32,12 +34,19 @@ vi.mock('../napcat-webui-backend/index', () => ({ pendingTokenToSend: undefined 
 vi.mock('../napcat-webui-backend/src/helper/Data', () => ({ WebUiDataRuntime: {} }));
 vi.mock('../napcat-onebot/config', () => ({ OB11ConfigLoader: class {} }));
 vi.mock('../napcat-onebot/network', () => ({
-  OB11HttpClientAdapter: class {}, OB11WebSocketClientAdapter: class {}, OB11NetworkManager: class {},
-  OB11NetworkReloadType: {}, OB11HttpServerAdapter: class {}, OB11WebSocketServerAdapter: class {},
+  OB11HttpClientAdapter: class {},
+  OB11WebSocketClientAdapter: class {},
+  OB11NetworkManager: class {},
+  OB11NetworkReloadType: {},
+  OB11HttpServerAdapter: class {},
+  OB11WebSocketServerAdapter: class {},
 }));
 vi.mock('../napcat-onebot/api', () => ({
-  OneBotFriendApi: class {}, OneBotGroupApi: class {}, OneBotMsgApi: class {},
-  OneBotQuickActionApi: class {}, OneBotUserApi: class {},
+  OneBotFriendApi: class {},
+  OneBotGroupApi: class {},
+  OneBotMsgApi: class {},
+  OneBotQuickActionApi: class {},
+  OneBotUserApi: class {},
 }));
 vi.mock('../napcat-onebot/action', () => ({ createActionMap: vi.fn() }));
 vi.mock('../napcat-onebot/network/adapter', () => ({ IOB11NetworkAdapter: class {} }));
@@ -185,7 +194,8 @@ p('M02', '普通群消息应明确提供 anonymous=null', null, async () => {
   core.apis.GroupApi.getGroupMember.mockResolvedValue(undefined);
   const result = await new OneBotMsgApi({}, core).parseMessageV2(raw({
     chatType: ChatType.KCHATTYPEGROUP,
-    peerUid: '123456', peerUin: '123456',
+    peerUid: '123456',
+    peerUin: '123456',
   }));
   return Object.prototype.hasOwnProperty.call(result.arrayMsg, 'anonymous') ? result.arrayMsg.anonymous : 'missing';
 });
@@ -230,7 +240,7 @@ p('R01', '回复 seq 查询应核对返回消息的序号', null, async () => {
   const api = new OneBotMsgApi({}, core);
   return (await api.ob11ToRawConverters.reply(
     { data: { seq: 123 } },
-    { peer: { chatType: ChatType.KCHATTYPEGROUP, peerUid: '123456', guildId: '' }, deleteAfterSentFiles: [] },
+    { peer: { chatType: ChatType.KCHATTYPEGROUP, peerUid: '123456', guildId: '' }, deleteAfterSentFiles: [] }
   ))?.replyElement.replayMsgSeq ?? null;
 });
 
@@ -248,7 +258,7 @@ p('Q02', '群快速操作应执行 delete、kick、ban 副作用', [1, 1, 1], as
   const core = makeCore();
   vi.useFakeTimers();
   core.apis.MsgApi.recallMsg = vi.fn(async () => [{ result: 0 }, []]);
-  MessageUnique.createUniqueMsgId({chatType:ChatType.KCHATTYPEGROUP,peerUid:'123456',guildId:''}, '7300000000000000123');
+  MessageUnique.createUniqueMsgId({ chatType: ChatType.KCHATTYPEGROUP, peerUid: '123456', guildId: '' }, '7300000000000000123');
   core.apis.GroupApi.kickMember = vi.fn(async () => undefined);
   core.apis.GroupApi.banMember = vi.fn(async () => ({ result: 0 }));
   const api = new OneBotQuickActionApi({ recallEventCache: new Map(), apis: { MsgApi: core.apis.MsgApi } }, core);
@@ -301,10 +311,13 @@ p('E02', '好友未读请求应按实际未读项遍历而非只取前 N 项', 1
   };
   Object.assign(adapter, { core, context, networkManager: { emitEvent: vi.fn(async () => undefined) } });
   adapter.initBuddyListener();
-  await listener.onBuddyReqChange({ unreadNums: 1, buddyReqs: [
-    { isInitiator: true, isDecide: false, isUnread: false, friendUid: 'skip', reqType: BuddyReqType.KPEERINITIATOR, reqTime: '1', extWords: '' },
-    { isInitiator: false, isDecide: false, isUnread: true, friendUid: 'emit', reqType: BuddyReqType.KPEERINITIATOR, reqTime: '2', extWords: '' },
-  ] });
+  await listener.onBuddyReqChange({
+    unreadNums: 1,
+    buddyReqs: [
+      { isInitiator: true, isDecide: false, isUnread: false, friendUid: 'skip', reqType: BuddyReqType.KPEERINITIATOR, reqTime: '1', extWords: '' },
+      { isInitiator: false, isDecide: false, isUnread: true, friendUid: 'emit', reqType: BuddyReqType.KPEERINITIATOR, reqTime: '2', extWords: '' },
+    ],
+  });
   return adapter.networkManager.emitEvent.mock.calls.length;
 });
 
@@ -314,7 +327,10 @@ p('H01', '真实反向 WS 心跳在线状态与 get_status 一致', [false, fals
   const status = await new GetStatus({}, core)._handle();
   const packets = [];
   const adapter = Object.assign(Object.create(OB11WebSocketClientAdapter.prototype), {
-    core, config: { heartInterval: 15000 }, logger, connection: null,
+    core,
+    config: { heartInterval: 15000 },
+    logger,
+    connection: null,
     tryConnect: async () => { adapter.connection = { readyState: 1, send: s => packets.push(JSON.parse(s)), close: () => {} }; },
   });
   await adapter.open();
@@ -325,10 +341,12 @@ p('H01', '真实反向 WS 心跳在线状态与 get_status 一致', [false, fals
 
 p('N01', '未提前注册的精华消息仍应有 message_id', true, async () => {
   const msgId = 'm07-essence-unregistered-unique';
-  const core = makeCore({ apis: {
-    MsgApi: { getMsgsBySeqAndCount: vi.fn(async () => ({ msgList: [{ msgId, msgSeq: '77', senderUin: '10001', senderUid: 'u1' }] })) },
-    WebApi: { getGroupEssenceMsgAll: vi.fn(async () => [{ data: { msg_list: [{ msg_seq: '77', add_digest_uin: '20002' }] } }]) },
-  } });
+  const core = makeCore({
+    apis: {
+      MsgApi: { getMsgsBySeqAndCount: vi.fn(async () => ({ msgList: [{ msgId, msgSeq: '77', senderUin: '10001', senderUid: 'u1' }] })) },
+      WebApi: { getGroupEssenceMsgAll: vi.fn(async () => [{ data: { msg_list: [{ msg_seq: '77', add_digest_uin: '20002' }] } }]) },
+    },
+  });
   const api = new OneBotGroupApi({}, core);
   const event = await api.parseEssenceMsg({ peerUid: '123456', msgSeq: '88', msgId: 'gray-tip' }, JSON.stringify({ items: [{ jp: 'https://x/?msgSeq=77&groupCode=123456' }] }));
   return Number.isInteger(event?.message_id);
@@ -360,10 +378,10 @@ p('U07', '真实 MD5 短 ID 碰撞不会清空全部消息反查', true, async (
   return first !== second && detail.sentinelLookup !== null && detail.firstLookup?.MsgId === pair[0];
 });
 for (const [id, source] of [['C03', 'x & [a], &#44; =\n y'], ['C04', '[CQ:at,qq=all]']]) {
-  p(id, '纯文本编码解码保留内容 '+id, [text(source)], async () => decodeCQCode(encodeCQCode(text(source))));
+  p(id, '纯文本编码解码保留内容 ' + id, [text(source)], async () => decodeCQCode(encodeCQCode(text(source))));
 }
 p('C05', 'auto_escape=true 将 CQ 字符串作为纯文本', [text('[CQ:at,qq=all]')], async () => normalize('[CQ:at,qq=all]', true));
-p('C06', 'auto_escape=false 解析 CQ 段并保留文本顺序', [text('a'), { type:'at', data:{qq:'all'} }, text('b')], async () => normalize('a[CQ:at,qq=all]b', false));
+p('C06', 'auto_escape=false 解析 CQ 段并保留文本顺序', [text('a'), { type: 'at', data: { qq: 'all' } }, text('b')], async () => normalize('a[CQ:at,qq=all]b', false));
 p('C07', 'CQ 参数值保留换行、空格、等号', 'a = b\nc', async () => decodeCQCode('[CQ:xml,data=a = b\nc]')[0].data.data);
 p('M07', '好友私聊常规字段及秒级时间正确', ['friend', 1700000000, 123, 10001], async () => {
   const m = (await new OneBotMsgApi({}, makeCore()).parseMessageV2(raw())).arrayMsg;
@@ -371,142 +389,144 @@ p('M07', '好友私聊常规字段及秒级时间正确', ['friend', 1700000000,
 });
 p('M08', '数组格式完整保留首尾空白', [text(' fixture ')], async () => (await new OneBotMsgApi({}, makeCore()).parseMessageV2(raw())).arrayMsg.message);
 p('M09', '临时私聊来源查询失败不伪造群号', true, async () => {
-  const m = (await new OneBotMsgApi({}, makeCore()).parseMessageV2(raw({chatType:ChatType.KCHATTYPETEMPC2CFROMGROUP}))).arrayMsg;
+  const m = (await new OneBotMsgApi({}, makeCore()).parseMessageV2(raw({ chatType: ChatType.KCHATTYPETEMPC2CFROMGROUP }))).arrayMsg;
   return m.group_id === undefined || m.group_id === 0;
 });
 p('M10', '临时私聊来源正常时返回来源群', ['group', 456789], async () => {
-  const core = makeCore(); core.apis.MsgApi.getTempChatInfo.mockResolvedValue({ result:0, tmpChatInfo:{ groupCode:'456789' } });
-  const m = (await new OneBotMsgApi({}, core).parseMessageV2(raw({chatType:ChatType.KCHATTYPETEMPC2CFROMGROUP}))).arrayMsg;
+  const core = makeCore(); core.apis.MsgApi.getTempChatInfo.mockResolvedValue({ result: 0, tmpChatInfo: { groupCode: '456789' } });
+  const m = (await new OneBotMsgApi({}, core).parseMessageV2(raw({ chatType: ChatType.KCHATTYPETEMPC2CFROMGROUP }))).arrayMsg;
   return [m.sub_type, m.group_id];
 });
-p('M11', '异步解析保留消息段原始顺序', ['first','second'], async () => {
+p('M11', '异步解析保留消息段原始顺序', ['first', 'second'], async () => {
   const api = new OneBotMsgApi({}, makeCore());
   const original = api.rawToOb11Converters.textElement;
-  api.rawToOb11Converters.textElement = async el => { if (el.content === 'first') await new Promise(r => setTimeout(r, 20)); return original(el); };
-  const m = raw({elements:['first','second'].map(content=>({textElement:{atType:NTMsgAtType.ATTYPEUNKNOWN,content}}))});
-  return (await api.parseMessageV2(m)).arrayMsg.message.map(s=>s.data.text);
+  api.rawToOb11Converters.textElement = async el => { if (el.content === 'first') await new Promise(resolve => setTimeout(resolve, 20)); return original(el); };
+  const m = raw({ elements: ['first', 'second'].map(content => ({ textElement: { atType: NTMsgAtType.ATTYPEUNKNOWN, content } })) });
+  return (await api.parseMessageV2(m)).arrayMsg.message.map(s => s.data.text);
 });
 p('M12', '单消息段转换失败仍保留其他可读正文', ['good'], async () => {
   const api = new OneBotMsgApi({}, makeCore());
   api.rawToOb11Converters.arkElement = async () => { throw Error('fixture invalid ark'); };
-  return (await api.parseMessageV2(raw({elements:[{arkElement:{bytesData:'x'}},{textElement:{atType:NTMsgAtType.ATTYPEUNKNOWN,content:'good'}}]}))).arrayMsg.message.map(s=>s.data.text);
+  return (await api.parseMessageV2(raw({ elements: [{ arkElement: { bytesData: 'x' } }, { textElement: { atType: NTMsgAtType.ATTYPEUNKNOWN, content: 'good' } }] }))).arrayMsg.message.map(s => s.data.text);
 });
 p('R02', '发送引用 seq 正确命中时保留原生 ID', '7300000000000000001', async () => {
-  const core = makeCore(); core.apis.MsgApi.getMsgsBySeqAndCount = async () => ({msgList:[raw({msgSeq:'12',msgId:'7300000000000000001'})]});
-  const r = await new OneBotMsgApi({}, core).ob11ToRawConverters.reply({data:{seq:12}}, {peer,deleteAfterSentFiles:[]});
+  const core = makeCore(); core.apis.MsgApi.getMsgsBySeqAndCount = async () => ({ msgList: [raw({ msgSeq: '12', msgId: '7300000000000000001' })] });
+  const r = await new OneBotMsgApi({}, core).ob11ToRawConverters.reply({ data: { seq: 12 } }, { peer, deleteAfterSentFiles: [] });
   return r.replyElement.replayMsgId;
 });
 p('R03', '接收引用第一种查询失败后继续其余查询', true, async () => {
   const core = makeCore();
   core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2 = async () => { throw Error('transient native query error'); };
-  core.apis.MsgApi.getMsgsBySeqAndCount = vi.fn(async () => ({msgList:[raw({msgId:'7300000000000000002', msgSeq:'11'})]}));
-  core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3 = async () => ({msgList:[]});
-  const api = new OneBotMsgApi({},core);
-  const record = raw({msgId:'7300000000000000002',msgSeq:'11'});
-  const r = await api.rawToOb11Converters.replyElement({sourceMsgIdInRecords:record.msgId,replayMsgSeq:'11',replyMsgTime:record.msgTime,senderUidStr:record.senderUid},raw({records:[record]}),{}, {quick_reply:false});
+  core.apis.MsgApi.getMsgsBySeqAndCount = vi.fn(async () => ({ msgList: [raw({ msgId: '7300000000000000002', msgSeq: '11' })] }));
+  core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3 = async () => ({ msgList: [] });
+  const api = new OneBotMsgApi({}, core);
+  const record = raw({ msgId: '7300000000000000002', msgSeq: '11' });
+  const r = await api.rawToOb11Converters.replyElement({ sourceMsgIdInRecords: record.msgId, replayMsgSeq: '11', replyMsgTime: record.msgTime, senderUidStr: record.senderUid }, raw({ records: [record] }), {}, { quick_reply: false });
   return r?.type === 'reply' && core.apis.MsgApi.getMsgsBySeqAndCount.mock.calls.length === 1;
 });
 p('R04', '接收引用第一种查询命中后产生可反查 ID', true, async () => {
-  const core = makeCore(); const record=raw({msgId:'7300000000000000003',msgSeq:'11'});
-  core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2 = async () => ({msgList:[record]});
-  const r = await new OneBotMsgApi({},core).rawToOb11Converters.replyElement({sourceMsgIdInRecords:record.msgId,replayMsgSeq:'11',replyMsgTime:record.msgTime,senderUidStr:record.senderUid},raw({records:[record]}),{}, {quick_reply:false});
+  const core = makeCore(); const record = raw({ msgId: '7300000000000000003', msgSeq: '11' });
+  core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2 = async () => ({ msgList: [record] });
+  const r = await new OneBotMsgApi({}, core).rawToOb11Converters.replyElement({ sourceMsgIdInRecords: record.msgId, replayMsgSeq: '11', replyMsgTime: record.msgTime, senderUidStr: record.senderUid }, raw({ records: [record] }), {}, { quick_reply: false });
   return MessageUnique.getMsgIdAndPeerByShortId(+r.data.id)?.MsgId === record.msgId;
 });
-p('Q04', '显式 at_sender=false 不自动 at', ['reply','text'], async () => {
-  const core = makeCore(); const api = new OneBotQuickActionApi({apis:{MsgApi:core.apis.MsgApi}},core);
-  await api.handleMsg({message_type:'group',group_id:123456,user_id:234567,message_id:345678},{reply:'hello',at_sender:false});
-  return core.apis.MsgApi.createSendElements.mock.calls[0][0].map(x=>x.type);
+p('Q04', '显式 at_sender=false 不自动 at', ['reply', 'text'], async () => {
+  const core = makeCore(); const api = new OneBotQuickActionApi({ apis: { MsgApi: core.apis.MsgApi } }, core);
+  await api.handleMsg({ message_type: 'group', group_id: 123456, user_id: 234567, message_id: 345678 }, { reply: 'hello', at_sender: false });
+  return core.apis.MsgApi.createSendElements.mock.calls[0][0].map(x => x.type);
 });
 p('Q05', '群快速回复 auto_escape 保留 CQ 字面量', '[CQ:at,qq=all]', async () => {
-  const core = makeCore(); const api = new OneBotQuickActionApi({apis:{MsgApi:core.apis.MsgApi}},core);
-  await api.handleMsg({message_type:'group',group_id:123456,user_id:234567,message_id:345678},{reply:'[CQ:at,qq=all]',at_sender:false,auto_escape:true});
+  const core = makeCore(); const api = new OneBotQuickActionApi({ apis: { MsgApi: core.apis.MsgApi } }, core);
+  await api.handleMsg({ message_type: 'group', group_id: 123456, user_id: 234567, message_id: 345678 }, { reply: '[CQ:at,qq=all]', at_sender: false, auto_escape: true });
   return core.apis.MsgApi.createSendElements.mock.calls[0][0].at(-1).data.text;
 });
 p('Q06', '好友请求 approve=false 确实拒绝', false, async () => {
-  const core=makeCore(); core.apis.FriendApi.getBuddyReq.mockResolvedValue({buddyReqs:[{reqTime:'55',friendUid:'u-friend'}]});
-  await new OneBotQuickActionApi({},core).handleFriendRequest({flag:'55'},{approve:false});
+  const core = makeCore(); core.apis.FriendApi.getBuddyReq.mockResolvedValue({ buddyReqs: [{ reqTime: '55', friendUid: 'u-friend' }] });
+  await new OneBotQuickActionApi({}, core).handleFriendRequest({ flag: '55' }, { approve: false });
   return core.apis.FriendApi.handleFriendRequest.mock.calls[0][1];
 });
 p('Q07', '未提供 approve 时不处理好友请求', 0, async () => {
-  const core=makeCore(); core.apis.FriendApi.getBuddyReq.mockResolvedValue({buddyReqs:[{reqTime:'55',friendUid:'u-friend'}]});
-  await new OneBotQuickActionApi({},core).handleFriendRequest({flag:'55'},{});
+  const core = makeCore(); core.apis.FriendApi.getBuddyReq.mockResolvedValue({ buddyReqs: [{ reqTime: '55', friendUid: 'u-friend' }] });
+  await new OneBotQuickActionApi({}, core).handleFriendRequest({ flag: '55' }, {});
   return core.apis.FriendApi.handleFriendRequest.mock.calls.length;
 });
-function groupNotify(type=GroupNotifyMsgType.REQUEST_JOIN_NEED_ADMINI_STRATOR_PASS,status=GroupNotifyMsgStatus.KUNHANDLE) {
-  return {seq:'1700000000000000',type,status,group:{groupCode:'123456'},user1:{uid:'u1'},user2:{uid:'u2'},postscript:'fixture request'};
+function groupNotify (type = GroupNotifyMsgType.REQUEST_JOIN_NEED_ADMINI_STRATOR_PASS, status = GroupNotifyMsgStatus.KUNHANDLE) {
+  return { seq: '1700000000000000', type, status, group: { groupCode: '123456' }, user1: { uid: 'u1' }, user2: { uid: 'u2' }, postscript: 'fixture request' };
 }
-p('E03', '普通入群请求保留 flag/comment/群号', ['1700000000000000','fixture request',123456,'add'], async () => {
-  const f=groupListenerHarness(); await f.listener.onGroupNotifiesUpdated(false,[groupNotify()]);
-  const e=f.adapter.networkManager.emitEvent.mock.calls[0][0]; return [e.flag,e.comment,e.group_id,e.sub_type];
+p('E03', '普通入群请求保留 flag/comment/群号', ['1700000000000000', 'fixture request', 123456, 'add'], async () => {
+  const f = groupListenerHarness(); await f.listener.onGroupNotifiesUpdated(false, [groupNotify()]);
+  const e = f.adapter.networkManager.emitEvent.mock.calls[0][0]; return [e.flag, e.comment, e.group_id, e.sub_type];
 });
 p('E04', '已处理群请求不会重复上报', 0, async () => {
-  const f=groupListenerHarness(); await f.listener.onGroupNotifiesUpdated(false,[groupNotify(GroupNotifyMsgType.REQUEST_JOIN_NEED_ADMINI_STRATOR_PASS,GroupNotifyMsgStatus.KAGREED)]);
+  const f = groupListenerHarness(); await f.listener.onGroupNotifiesUpdated(false, [groupNotify(GroupNotifyMsgType.REQUEST_JOIN_NEED_ADMINI_STRATOR_PASS, GroupNotifyMsgStatus.KAGREED)]);
   return f.adapter.networkManager.emitEvent.mock.calls.length;
 });
 p('E05', '群邀请产生 invite 请求', 'invite', async () => {
-  const f=groupListenerHarness(); await f.listener.onGroupNotifiesUpdated(false,[groupNotify(GroupNotifyMsgType.INVITED_BY_MEMBER)]);
+  const f = groupListenerHarness(); await f.listener.onGroupNotifiesUpdated(false, [groupNotify(GroupNotifyMsgType.INVITED_BY_MEMBER)]);
   return f.adapter.networkManager.emitEvent.mock.calls[0][0].sub_type;
 });
-for(const online of [true,false]) p('H-'+online,'已知在线状态时心跳与查询一致 '+online,true,async()=>{
-  const core={selfInfo:{uin:'1',online}};
-  return new OB11HeartbeatEvent(core,15000,online,true).status.online === (await new GetStatus({},core)._handle()).online;
+for (const online of [true, false]) {
+  p('H-' + online, '已知在线状态时心跳与查询一致 ' + online, true, async () => {
+    const core = { selfInfo: { uin: '1', online } };
+    return new OB11HeartbeatEvent(core, 15000, online, true).status.online === (await new GetStatus({}, core)._handle()).online;
+  });
+}
+p('H02', '心跳/生命周期使用秒时间戳与毫秒间隔', [1700000000, 15000, 'connect', 'meta_event'], async () => {
+  vi.useFakeTimers(); vi.setSystemTime(1700000000000); const core = { selfInfo: { uin: '1' } };
+  const h = new OB11HeartbeatEvent(core, 15000, true, true); const l = new OB11LifeCycleEvent(core, LifeCycleSubType.CONNECT);
+  return [h.time, h.interval, l.sub_type, l.post_type];
 });
-p('H02','心跳/生命周期使用秒时间戳与毫秒间隔',[1700000000,15000,'connect','meta_event'],async()=>{
-  vi.useFakeTimers();vi.setSystemTime(1700000000000);const core={selfInfo:{uin:'1'}};
-  const h=new OB11HeartbeatEvent(core,15000,true,true),l=new OB11LifeCycleEvent(core,LifeCycleSubType.CONNECT);
-  return [h.time,h.interval,l.sub_type,l.post_type];
+p('I01', '发送结果、查询结果、消息事件与撤回通知使用同一 ID', true, async () => {
+  const core = makeCore(); const ob = { configLoader: { configData: { timeout: { baseTimeout: 1000, uploadSpeedKBps: 256, maxTimeout: 5000 } } }, apis: {} };
+  const api = new OneBotMsgApi(ob, core); ob.apis.MsgApi = api;
+  const message = raw({ id: undefined, msgId: '7300000000000000099', chatType: peer.chatType, peerUid: peer.peerUid, peerUin: peer.peerUid });
+  core.apis.MsgApi.sendMsg = async () => structuredClone(message);
+  core.apis.MsgApi.getMsgsByMsgId = async () => ({ msgList: [structuredClone(message)] });
+  vi.spyOn(cleanTaskQueue, 'addFiles').mockImplementation(() => {});
+  const sent = await api.sendMsgWithOb11UniqueId(peer, [{ elementType: 1, textElement: { content: 'x' } }], []);
+  const fetched = await new GetMsg(ob, core)._handle({ message_id: sent.id }, 'fixture', { messagePostFormat: 'array' });
+  const event = (await api.parseMessageV2({ ...message, id: MessageUnique.createUniqueMsgId(peer, message.msgId) })).arrayMsg;
+  const adapter = Object.assign(Object.create(NapCatOneBot11Adapter.prototype), { core });
+  const recall = await adapter.emitRecallMsg(message, { grayTipElement: { revokeElement: { operatorUid: 'u-op' } } });
+  return sent.id === fetched.message_id && sent.id === event.message_id && sent.id === recall.message_id;
 });
-p('I01','发送结果、查询结果、消息事件与撤回通知使用同一 ID',true,async()=>{
-  const core=makeCore(),ob={configLoader:{configData:{timeout:{baseTimeout:1000,uploadSpeedKBps:256,maxTimeout:5000}}},apis:{}};
-  const api=new OneBotMsgApi(ob,core);ob.apis.MsgApi=api;
-  const message=raw({id:undefined,msgId:'7300000000000000099',chatType:peer.chatType,peerUid:peer.peerUid,peerUin:peer.peerUid});
-  core.apis.MsgApi.sendMsg=async()=>structuredClone(message);
-  core.apis.MsgApi.getMsgsByMsgId=async()=>({msgList:[structuredClone(message)]});
-  vi.spyOn(cleanTaskQueue,'addFiles').mockImplementation(()=>{});
-  const sent=await api.sendMsgWithOb11UniqueId(peer,[{elementType:1,textElement:{content:'x'}}],[]);
-  const fetched=await new GetMsg(ob,core)._handle({message_id:sent.id},'fixture',{messagePostFormat:'array'});
-  const event=(await api.parseMessageV2({...message,id:MessageUnique.createUniqueMsgId(peer,message.msgId)})).arrayMsg;
-  const adapter=Object.assign(Object.create(NapCatOneBot11Adapter.prototype),{core});
-  const recall=await adapter.emitRecallMsg(message,{grayTipElement:{revokeElement:{operatorUid:'u-op'}}});
-  return sent.id===fetched.message_id && sent.id===event.message_id && sent.id===recall.message_id;
+p('F01', '合并转发原生解析和 get_forward_msg 保持节点正文', ['nested message'], async () => {
+  const core = makeCore(); const api = new OneBotMsgApi({}, core);
+  core.apis.MsgApi.getMultiMsg = async () => ({ msgList: [raw({ msgId: '7300000000000000101', elements: [{ textElement: { atType: NTMsgAtType.ATTYPEUNKNOWN, content: 'nested message' } }] })] });
+  const root = raw({ msgId: '7300000000000000100', elements: [{ multiForwardMsgElement: { resId: 'res-fixture' } }] });
+  const segment = (await api.parseMessageV2(root)).arrayMsg.message[0];
+  const nodes = await new GoCQHTTPGetForwardMsgAction({}, core).parseForward(segment.data.content);
+  return nodes.map(n => n.data.content[0].data.text);
 });
-p('F01','合并转发原生解析和 get_forward_msg 保持节点正文', ['nested message'], async()=>{
-  const core=makeCore();const api=new OneBotMsgApi({},core);
-  core.apis.MsgApi.getMultiMsg=async()=>({msgList:[raw({msgId:'7300000000000000101',elements:[{textElement:{atType:NTMsgAtType.ATTYPEUNKNOWN,content:'nested message'}}]})]});
-  const root=raw({msgId:'7300000000000000100',elements:[{multiForwardMsgElement:{resId:'res-fixture'}}]});
-  const segment=(await api.parseMessageV2(root)).arrayMsg.message[0];
-  const nodes=await new GoCQHTTPGetForwardMsgAction({},core).parseForward(segment.data.content);
-  return nodes.map(n=>n.data.content[0].data.text);
+p('F02', 'parseMultMsg=false 仍返回可查询的 forward ID', true, async () => {
+  const core = makeCore(); core.apis.MsgApi.getMultiMsg = async () => ({ msgList: [raw()] });
+  const root = raw({ msgId: '7300000000000000102', elements: [{ multiForwardMsgElement: { resId: 'res-fixture' } }] });
+  MessageUnique.createUniqueMsgId(peer, root.msgId);
+  const segment = (await new OneBotMsgApi({}, core).parseMessageV2(root, false)).arrayMsg.message[0];
+  return segment.type === 'forward' && MessageUnique.getShortIdByMsgId(segment.data.id) !== undefined && segment.data.content === undefined;
 });
-p('F02','parseMultMsg=false 仍返回可查询的 forward ID',true,async()=>{
-  const core=makeCore();core.apis.MsgApi.getMultiMsg=async()=>({msgList:[raw()]});
-  const root=raw({msgId:'7300000000000000102',elements:[{multiForwardMsgElement:{resId:'res-fixture'}}]});
-  MessageUnique.createUniqueMsgId(peer,root.msgId);
-  const segment=(await new OneBotMsgApi({},core).parseMessageV2(root,false)).arrayMsg.message[0];
-  return segment.type==='forward' && MessageUnique.getShortIdByMsgId(segment.data.id)!==undefined && segment.data.content===undefined;
+p('E06', '消息处理等待适配器推送完成', false, async () => {
+  const core = makeCore(); const api = new OneBotMsgApi({}, core); let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const manager = { adapters: new Map([['a', { isActive: true, name: 'a', config: { messagePostFormat: 'array' } }]]), emitEventByNames: vi.fn(() => pending), hasActiveAdapters: () => true };
+  const adapter = Object.assign(Object.create(NapCatOneBot11Adapter.prototype), { core, context: { logger }, apis: { MsgApi: api }, networkManager: manager, configLoader: { configData: { parseMultMsg: false } } });
+  let done = false; const run = adapter.handleMsg(raw()).then(() => { done = true; });
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  const beforeRelease = done; release(); await run; return beforeRelease;
 });
-p('E06','消息处理等待适配器推送完成',false,async()=>{
-  const core=makeCore();const api=new OneBotMsgApi({},core);let release;
-  const pending=new Promise(resolve=>{release=resolve;});
-  const manager={adapters:new Map([['a',{isActive:true,name:'a',config:{messagePostFormat:'array'}}]]),emitEventByNames:vi.fn(()=>pending),hasActiveAdapters:()=>true};
-  const adapter=Object.assign(Object.create(NapCatOneBot11Adapter.prototype),{core,context:{logger},apis:{MsgApi:api},networkManager:manager,configLoader:{configData:{parseMultMsg:false}}});
-  let done=false;const run=adapter.handleMsg(raw()).then(()=>{done=true;});
-  for(let i=0;i<40;i++)await Promise.resolve();
-  const beforeRelease=done;release();await run;return beforeRelease;
-});
-p('E07','消息推送拒绝应被消息处理层捕获并记录',true,async()=>{
-  const core=makeCore();const api=new OneBotMsgApi({},core);let reject;
-  const pending=new Promise((_resolve,fail)=>{reject=fail;});
+p('E07', '消息推送拒绝应被消息处理层捕获并记录', true, async () => {
+  const core = makeCore(); const api = new OneBotMsgApi({}, core); let reject;
+  const pending = new Promise((_resolve, _reject) => { reject = _reject; });
   // Observe the rejection here solely to keep Vitest free of unhandled errors.
   // The production handler must still observe and log the original promise.
-  const observed=pending.catch(()=>undefined);
-  const manager={adapters:new Map([['a',{isActive:true,name:'a',config:{messagePostFormat:'array'}}]]),emitEventByNames:vi.fn(()=>pending),hasActiveAdapters:()=>true};
-  const localLogger={...logger,logError:vi.fn()};
-  const adapter=Object.assign(Object.create(NapCatOneBot11Adapter.prototype),{core,context:{logger:localLogger},apis:{MsgApi:api},networkManager:manager,configLoader:{configData:{parseMultMsg:false}}});
-  const run=adapter.handleMsg(raw());
-  for(let i=0;i<40;i++)await Promise.resolve();
-  reject(Error('fixture adapter delivery rejected'));await run;await observed;
-  return localLogger.logError.mock.calls.length>0;
+  const observed = pending.catch(() => undefined);
+  const manager = { adapters: new Map([['a', { isActive: true, name: 'a', config: { messagePostFormat: 'array' } }]]), emitEventByNames: vi.fn(() => pending), hasActiveAdapters: () => true };
+  const localLogger = { ...logger, logError: vi.fn() };
+  const adapter = Object.assign(Object.create(NapCatOneBot11Adapter.prototype), { core, context: { logger: localLogger }, apis: { MsgApi: api }, networkManager: manager, configLoader: { configData: { parseMultMsg: false } } });
+  const run = adapter.handleMsg(raw());
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  reject(Error('fixture adapter delivery rejected')); await run; await observed;
+  return localLogger.logError.mock.calls.length > 0;
 });
 
 test('bidirectional updates and shrinking preserve unrelated entries and remove stale aliases', () => {
@@ -611,7 +631,7 @@ test('temporary private text survives rejected source lookup without inventing a
 });
 
 test('reply lookup continues after both earlier queries reject', async () => {
-  const core = makeCore(), record = raw({ msgId: 'reply-third', msgSeq: '11' });
+  const core = makeCore(); const record = raw({ msgId: 'reply-third', msgSeq: '11' });
   core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2 = vi.fn().mockRejectedValue(Error('v2'));
   core.apis.MsgApi.getMsgsBySeqAndCount = vi.fn().mockRejectedValue(Error('seq'));
   core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3 = vi.fn().mockResolvedValue({ msgList: [record] });
@@ -620,7 +640,7 @@ test('reply lookup continues after both earlier queries reject', async () => {
 });
 
 test('quick_reply still skips further sequence queries on a failed first attempt', async () => {
-  const core = makeCore(), record = raw({ msgId: 'reply-quick', msgSeq: '11' });
+  const core = makeCore(); const record = raw({ msgId: 'reply-quick', msgSeq: '11' });
   core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2 = vi.fn().mockRejectedValue(Error('v2'));
   core.apis.MsgApi.getMsgsBySeqAndCount = vi.fn();
   core.apis.MsgApi.getMsgByClientSeqAndTime = vi.fn().mockResolvedValue({ msgList: [] });
@@ -686,7 +706,7 @@ test('quick delete rejects a message from another group', async () => {
 });
 
 test('anonymous quick reply skips at and kick; unsupported anonymous ban fails explicitly', async () => {
-  const f = quickFixture(), event = { ...f.event, anonymous: { id: 1, name: 'anonymous', flag: 'flag' } };
+  const f = quickFixture(); const event = { ...f.event, anonymous: { id: 1, name: 'anonymous', flag: 'flag' } };
   await f.api.handleQuickOperation(event, { reply: 'hi', kick: true });
   expect(f.core.apis.MsgApi.createSendElements.mock.calls[0][0].map(s => s.type)).toEqual(['reply', 'text']);
   expect(f.core.apis.GroupApi.kickMember).not.toHaveBeenCalled();
@@ -720,7 +740,7 @@ test('friend remark is applied only after approval succeeds, including an explic
 
 test('friend core wrapper waits for the actual native approval promise', async () => {
   let reject;
-  const approvalFriendRequest = vi.fn(() => new Promise((_resolve, fail) => { reject = fail; }));
+  const approvalFriendRequest = vi.fn(() => new Promise((_resolve, _reject) => { reject = _reject; }));
   const api = new NTQQFriendApi({ session: { getBuddyService: () => ({ approvalFriendRequest }) } }, {});
   const task = api.handleFriendRequest({ friendUid: 'friend', reqTime: '55' }, true);
   const assertion = expect(task).rejects.toThrow('native failure');
@@ -728,7 +748,7 @@ test('friend core wrapper waits for the actual native approval promise', async (
 });
 
 test('quick group request uses native result and does not report success for a missing request', async () => {
-  const f = quickFixture(), notify = groupNotify();
+  const f = quickFixture(); const notify = groupNotify();
   f.core.apis.MsgApi.notifyGroupInvite.set(notify.seq, notify);
   const request = { post_type: 'request', request_type: 'group', flag: notify.seq };
   f.core.apis.GroupApi.handleGroupRequest.mockResolvedValue({ result: 1, errMsg: 'denied' });
@@ -740,7 +760,7 @@ test('essence lookup ignores neighboring sequence results and wrong source group
   const f = quickFixture();
   f.core.apis.MsgApi.getMsgsBySeqAndCount = vi.fn().mockResolvedValue({ msgList: [raw({ msgSeq: '76' })] });
   f.core.apis.WebApi.getGroupEssenceMsgAll = vi.fn().mockResolvedValue([]);
-  const api = new OneBotGroupApi({}, f.core), gray = raw({ peerUid: '123456' });
+  const api = new OneBotGroupApi({}, f.core); const gray = raw({ peerUid: '123456' });
   expect(await api.parseEssenceMsg(gray, JSON.stringify({ items: [{ jp: 'https://example.invalid/?msgSeq=77&groupCode=123456' }] }))).toBeUndefined();
   expect(await api.parseEssenceMsg(gray, JSON.stringify({ items: [{ jp: 'https://example.invalid/?msgSeq=77&groupCode=777777' }] }))).toBeUndefined();
 });
@@ -762,3 +782,44 @@ for (const online of [undefined, true, false]) {
     expect(new OB11HeartbeatEvent(core, 15000).status).toEqual({ online: status.online, good: status.good });
   });
 }
+
+for (const [Adapter, name, interval] of [[OB11WebSocketServerAdapter, 'forward WS', 15000], [OB11HttpServerAdapter, 'HTTP WS', 30000]]) {
+  test(`${name} heartbeat tracks unknown, online and offline status`, async () => {
+    vi.useFakeTimers();
+    const core = { selfInfo: { uin: '1', online: undefined } }; const packets = [];
+    const adapter = Object.assign(Object.create(Adapter.prototype), {
+      core,
+      config: { heartInterval: interval },
+      heartbeatIntervalId: null,
+      wsClientWithEvent: [{ readyState: 1, send: data => packets.push(JSON.parse(data)) }],
+    });
+    adapter.startHeartbeat();
+    for (const online of [undefined, true, false]) {
+      core.selfInfo.online = online;
+      await vi.advanceTimersByTimeAsync(interval);
+      expect(packets.at(-1).status.online).toBe((await new GetStatus({}, core)._handle()).online);
+      expect(packets.at(-1).interval).toBe(interval);
+    }
+    adapter.stopHeartbeat();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+}
+
+test('reverse WS heartbeat still uses shared status after changing its interval', async () => {
+  vi.useFakeTimers();
+  const core = { selfInfo: { uin: '1', online: undefined } }; const packets = [];
+  const adapter = Object.assign(Object.create(OB11WebSocketClientAdapter.prototype), {
+    core,
+    config: { enable: true, heartInterval: 15000, url: 'ws://fixture.invalid' },
+    isEnable: true,
+    logger,
+    heartbeatRef: null,
+    connection: { readyState: 1, send: data => packets.push(JSON.parse(data)), close: () => {} },
+  });
+  await adapter.reload({ ...adapter.config, heartInterval: 10000 });
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(packets[0].status.online).toBe(false);
+  expect(packets[0].interval).toBe(10000);
+  adapter.close();
+  expect(vi.getTimerCount()).toBe(0);
+});

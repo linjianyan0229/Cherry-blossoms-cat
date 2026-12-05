@@ -55,11 +55,11 @@ export class OneBotQuickActionApi {
     }
 
     if (reply) {
-    const peerContextMode = msg.message_type === 'private' ? ContextMode.Private : ContextMode.Group;
-    const peer: Peer = await createContext(this.core, {
-      group_id: msg.group_id?.toString(),
-      user_id: msg.user_id?.toString(),
-    }, peerContextMode);
+      const peerContextMode = msg.message_type === 'private' ? ContextMode.Private : ContextMode.Group;
+      const peer: Peer = await createContext(this.core, {
+        group_id: msg.group_id?.toString(),
+        user_id: msg.user_id?.toString(),
+      }, peerContextMode);
 
       // let group: Group | undefined;
       let replyMessage: OB11MessageData[] = [];
@@ -126,10 +126,10 @@ export class OneBotQuickActionApi {
 
     if (!notify) throw new Error('No such group request');
     assertNativeSuccess(await this.core.apis.GroupApi.handleGroupRequest(
-        doubt,
-        notify,
-        quickAction.approve ? NTGroupRequestOperateTypes.KAGREE : NTGroupRequestOperateTypes.KREFUSE,
-        quickAction.reason
+      doubt,
+      notify,
+      quickAction.approve ? NTGroupRequestOperateTypes.KAGREE : NTGroupRequestOperateTypes.KREFUSE,
+      quickAction.reason
     ), 'handleGroupRequest');
   }
 

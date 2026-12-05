@@ -313,26 +313,40 @@ export class OneBotMsgApi {
           }
         };
           // 方法1：通过序号和时间筛选
-          if (senderUid && msgTime) {
-            const replyMsgList = await query(() => this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2(
-              peer, msgSeq, msgTime, [senderUid]
-            ));
+        if (senderUid && msgTime) {
+          const replyMsgList = await query(() => this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2(
+            peer, msgSeq, msgTime, [senderUid]
+          ));
 
-            const replyMsg = replyMsgList.find(msg =>
-              (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
-            );
+          const replyMsg = replyMsgList.find(msg =>
+            (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
+          );
 
-            if (replyMsg) return replyMsg;
-            if (quick_reply) {
-              this.core.context.logger.logWarn(`快速回复，跳过方法1查询，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
-              return undefined;
-            }
-            this.core.context.logger.logWarn(`方法1查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+          if (replyMsg) return replyMsg;
+          if (quick_reply) {
+            this.core.context.logger.logWarn(`快速回复，跳过方法1查询，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+            return undefined;
           }
+          this.core.context.logger.logWarn(`方法1查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+        }
 
-          // 方法2：直接通过序号获取
-          const replyMsgList = await query(() => this.core.apis.MsgApi.getMsgsBySeqAndCount(
-            peer, msgSeq, 1, true, true
+        // 方法2：直接通过序号获取
+        const replyMsgList = await query(() => this.core.apis.MsgApi.getMsgsBySeqAndCount(
+          peer, msgSeq, 1, true, true
+        ));
+
+        const replyMsg = replyMsgList.find(msg =>
+          (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
+        );
+
+        if (replyMsg) return replyMsg;
+
+        this.core.context.logger.logWarn(`方法2查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+
+        // 方法3：另一种筛选方式
+        if (senderUid) {
+          const replyMsgList = await query(() => this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3(
+            peer, msgSeq, [senderUid]
           ));
 
           const replyMsg = replyMsgList.find(msg =>
@@ -341,24 +355,10 @@ export class OneBotMsgApi {
 
           if (replyMsg) return replyMsg;
 
-          this.core.context.logger.logWarn(`方法2查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+          this.core.context.logger.logWarn(`方法3查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+        }
 
-          // 方法3：另一种筛选方式
-          if (senderUid) {
-            const replyMsgList = await query(() => this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3(
-              peer, msgSeq, [senderUid]
-            ));
-
-            const replyMsg = replyMsgList.find(msg =>
-              (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
-            );
-
-            if (replyMsg) return replyMsg;
-
-            this.core.context.logger.logWarn(`方法3查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
-          }
-
-          return undefined;
+        return undefined;
       };
 
       // 有记录情况下，使用完整信息查询
