@@ -7,7 +7,8 @@ import { OB11GroupSchema } from '../schemas';
 import { GroupActionsExamples } from '../example/GroupActionsExamples';
 
 const PayloadSchema = Type.Object({
-  group_id: Type.String({ description: '群号' }),
+  group_id: Type.String({ pattern: '^[1-9][0-9]*$', 'x-onebot-integer': 'positive', description: '群号' }),
+  no_cache: Type.Boolean({ default: false, description: '跳过群列表缓存' }),
 });
 
 type PayloadType = Static<typeof PayloadSchema>;
@@ -27,7 +28,7 @@ class GetGroupInfo extends OneBotAction<PayloadType, ReturnType> {
   override returnExample = GroupActionsExamples.GetGroupInfo.response;
 
   async _handle (payload: PayloadType) {
-    const group = (await this.core.apis.GroupApi.getGroups()).find(e => e.groupCode === payload.group_id.toString());
+    const group = payload.no_cache ? undefined : (await this.core.apis.GroupApi.getGroups()).find(e => e.groupCode === payload.group_id.toString());
     if (!group) {
       const data = await this.core.apis.GroupApi.fetchGroupDetail(payload.group_id.toString());
       if (data.ownerUid && data.ownerUin === '0') {

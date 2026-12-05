@@ -1,4 +1,5 @@
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
+import { MessageIdSchema } from '../contract';
 import { ActionName } from '@/napcat-onebot/action/router';
 import { MessageUnique } from 'napcat-common/src/message-unique';
 import { PromiseTimer } from 'napcat-common/src/helper';
@@ -8,7 +9,7 @@ import { NetworkAdapterConfig } from '@/napcat-onebot/config/config';
 import { MsgActionsExamples } from './examples';
 
 const PayloadSchema = Type.Object({
-  message_id: Type.Union([Type.Number(), Type.String()], { description: '消息ID' }),
+  message_id: MessageIdSchema,
 });
 
 type PayloadType = Static<typeof PayloadSchema>;

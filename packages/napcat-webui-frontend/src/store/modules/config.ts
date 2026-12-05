@@ -8,6 +8,7 @@ interface ConfigState {
 
 const initialState: ConfigState = {
   value: {
+    api: { rateLimitInterval: 500 },
     network: {
       httpServers: [],
       httpClients: [],

@@ -6,6 +6,7 @@ import { NapCatOneBot11Adapter, OB11Return } from '@/napcat-onebot/index';
 import { NetworkAdapterConfig } from '../config/config';
 import { TSchema } from '@sinclair/typebox';
 import { StreamPacket, StreamPacketBasic, StreamStatus } from './stream/StreamBasic';
+import { actionErrorMessage, checkIntegerInputs } from './contract';
 export const ActionExamples = {
   Common: {
     errors: [
@@ -57,6 +58,7 @@ export abstract class OneBotAction<PayloadType, ReturnDataType> {
   actionTags: string[] = [];
   obContext: NapCatOneBot11Adapter;
   useStream: boolean = false;
+  dispatch?: (task: () => Promise<void>) => void;
   errorExamples: Array<{ code: number, description: string; }> = ActionExamples.Common.errors;
 
   constructor (obContext: NapCatOneBot11Adapter, core: NapCatCore) {
@@ -66,6 +68,8 @@ export abstract class OneBotAction<PayloadType, ReturnDataType> {
 
   protected async check (payload: PayloadType): Promise<BaseCheckResult> {
     if (!this.payloadSchema) return { valid: true };
+    const inputError = checkIntegerInputs(this.payloadSchema, payload);
+    if (inputError) return { valid: false, message: inputError };
     try {
       this.validate = TypeCompiler.Compile(this.payloadSchema);
       let data = payload;
@@ -87,31 +91,35 @@ export abstract class OneBotAction<PayloadType, ReturnDataType> {
     return { valid: true };
   }
 
-  public async handle (payload: PayloadType, adaptername: string, config: NetworkAdapterConfig, req: OneBotRequestToolkit = { send: async () => { } }, echo?: string): Promise<OB11Return<ReturnDataType | StreamPacketBasic | null>> {
-    const result = await this.check(payload);
-    if (!result.valid) {
-      return OB11Response.error(result.message, 400);
-    }
-    try {
-      const resData = await this._handle(payload, adaptername, config, req);
-      return OB11Response.ok(resData, echo, this.useStream);
-    } catch (e: unknown) {
-      this.core.context.logger.logError('发生错误', e);
-      return OB11Response.error((e as Error).message.toString() || (e as Error)?.stack?.toString() || '未知错误，可能操作超时', 200, echo, this.useStream);
-    }
+  public async handle (payload: PayloadType, adaptername: string, config: NetworkAdapterConfig, req: OneBotRequestToolkit = { send: async () => { } }, echo?: unknown): Promise<OB11Return<ReturnDataType | StreamPacketBasic | null>> {
+    return this.invoke(payload, echo, adaptername, config, req, 400, 200);
   }
 
   public async websocketHandle (payload: PayloadType, echo: unknown, adaptername: string, config: NetworkAdapterConfig, req: OneBotRequestToolkit = { send: async () => { } }): Promise<OB11Return<ReturnDataType | StreamPacketBasic | null>> {
-    const result = await this.check(payload);
-    if (!result.valid) {
-      return OB11Response.error(result.message, 1400, echo, this.useStream);
-    }
+    return this.invoke(payload, echo, adaptername, config, req, 1400, 1200);
+  }
+
+  private async invoke (payload: PayloadType, echo: unknown, adaptername: string, config: NetworkAdapterConfig, req: OneBotRequestToolkit, invalidCode: number, errorCode: number): Promise<OB11Return<ReturnDataType | StreamPacketBasic | null>> {
     try {
+      const result = await this.check(payload);
+      if (!result.valid) return OB11Response.error(result.message, invalidCode, echo, this.useStream);
+      if (this.dispatch) {
+        const snapshot = structuredClone(payload);
+        this.dispatch(async () => {
+          try {
+            // Deferred calls have only an acknowledgement, including stream aliases.
+            await this._handle(snapshot, adaptername, config, { send: async () => { } });
+          } catch (error) {
+            this.core.context.logger.logError(`异步动作 ${this.actionName} 失败`, actionErrorMessage(error));
+          }
+        });
+        return OB11Response.res(null, 'async', 1, '', echo);
+      }
       const resData = await this._handle(payload, adaptername, config, req);
-      return OB11Response.ok(resData, echo, this.useStream);
+      return OB11Response.ok(resData === undefined ? null : resData, echo, this.useStream);
     } catch (e: unknown) {
       this.core.context.logger.logError('发生错误', e);
-      return OB11Response.error(((e as Error).message.toString() || (e as Error).stack?.toString()) ?? 'Error', 1200, echo, this.useStream);
+      return OB11Response.error(actionErrorMessage(e), errorCode, echo, this.useStream);
     }
   }
 

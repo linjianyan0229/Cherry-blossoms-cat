@@ -20,7 +20,7 @@ export default class SendLike extends OneBotAction<SendLikePayload, void> {
     times: 10,
   };
 
-  override returnExample = {};
+  override returnExample = null;
   override errorExamples = [
     { code: 1400, description: '点赞失败（频率过快或用户不存在）' },
   ];

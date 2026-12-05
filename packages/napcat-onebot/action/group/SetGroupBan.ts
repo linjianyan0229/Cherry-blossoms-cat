@@ -8,7 +8,7 @@ import { NTGroupMemberRole } from '@/napcat-core';
 const PayloadSchema = Type.Object({
   group_id: Type.String({ description: '群号' }),
   user_id: Type.String({ description: '用户QQ' }),
-  duration: Type.Union([Type.Number(), Type.String()], { default: 0, description: '禁言时长(秒)' }),
+  duration: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, default: 1800, 'x-onebot-integer': 'nonnegative', description: '禁言时长(秒)，0 解除禁言' }),
 });
 
 type PayloadType = Static<typeof PayloadSchema>;

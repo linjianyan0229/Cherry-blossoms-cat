@@ -65,6 +65,7 @@ interface TimeoutConfig {
 }
 
 interface OneBotConfig {
+  api?: { rateLimitInterval: number }; // 限速动作配置
   network: NetworkConfig; // 网络配置
   musicSignUrl: string; // 音乐签名地址
   enableLocalFile2Url: boolean;

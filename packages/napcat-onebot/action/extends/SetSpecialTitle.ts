@@ -12,7 +12,7 @@ const PayloadSchema = Type.Object({
 
 type PayloadType = Static<typeof PayloadSchema>;
 
-const ReturnSchema = Type.Void({ description: '设置结果' });
+const ReturnSchema = Type.Null({ description: '设置结果' });
 
 type ReturnType = Static<typeof ReturnSchema>;
 
@@ -30,5 +30,6 @@ export class SetSpecialTitle extends GetPacketStatusDepends<PayloadType, ReturnT
     const uid = await this.core.apis.UserApi.getUidByUinV2(payload.user_id.toString());
     if (!uid) throw new Error('User not found');
     await this.core.apis.PacketApi.pkt.operation.SetGroupSpecialTitle(+payload.group_id, uid, payload.special_title);
+    return null;
   }
 }

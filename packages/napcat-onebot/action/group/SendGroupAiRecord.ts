@@ -30,7 +30,7 @@ export class SendGroupAiRecord extends GetPacketStatusDepends<PayloadType, Retur
     text: '你好',
   };
 
-  override returnExample = {};
+  override returnExample = { message_id: 0 };
 
   async _handle (payload: PayloadType) {
     await this.core.apis.PacketApi.pkt.operation.GetAiVoice(+payload.group_id, payload.character, payload.text, AIVoiceChatType.Sound);
