@@ -1,13 +1,23 @@
 import { OB11MessageMixType } from '@/napcat-onebot/types';
-import { ContextMode, normalize, ReturnDataType, SendMsgBase, SendMsgPayload } from '@/napcat-onebot/action/msg/SendMsg';
+import { ContextMode, ReturnDataType, SendMsgBase, SendMsgPayload, SendMsgPayloadSchema } from '@/napcat-onebot/action/msg/SendMsg';
 import { ActionName } from '@/napcat-onebot/action/router';
+import { Type } from '@sinclair/typebox';
+import { OB11MessageMixTypeSchema } from '@/napcat-onebot/types/message';
 
-// 未验证
 type GoCQHTTPSendForwardMsgPayload = SendMsgPayload & { messages?: OB11MessageMixType; };
 
 export class GoCQHTTPSendForwardMsgBase extends SendMsgBase {
+  override payloadSchema = Type.Union([
+    SendMsgPayloadSchema,
+    Type.Object({
+      ...SendMsgPayloadSchema.properties,
+      message: Type.Optional(OB11MessageMixTypeSchema),
+      messages: OB11MessageMixTypeSchema,
+    }),
+  ]);
+
   protected override async check (payload: GoCQHTTPSendForwardMsgPayload) {
-    if (payload.messages) payload.message = normalize(payload.messages);
+    if (payload?.messages !== undefined) payload.message = payload.messages;
     return super.check(payload);
   }
 }
@@ -24,11 +34,6 @@ export class GoCQHTTPSendForwardMsg extends GoCQHTTPSendForwardMsgBase {
   override returnExample = {
     message_id: 123456,
   };
-
-  protected override async check (payload: GoCQHTTPSendForwardMsgPayload) {
-    if (payload.messages) payload.message = normalize(payload.messages);
-    return super.check(payload);
-  }
 }
 export class GoCQHTTPSendPrivateForwardMsg extends GoCQHTTPSendForwardMsgBase {
   override actionName = ActionName.GoCQHTTP_SendPrivateForwardMsg;

@@ -28,9 +28,7 @@ export class GetGroupSignedList extends OneBotAction<PayloadType, ReturnType> {
     group_id: '123456',
   };
 
-  override returnExample = {
-
-  };
+  override returnExample = [{ user_id: 123456789, nick: '昵称', time: 1710000000, rank: 1 }];
 
   override payloadSchema = PayloadSchema;
   override returnSchema = ReturnSchema;

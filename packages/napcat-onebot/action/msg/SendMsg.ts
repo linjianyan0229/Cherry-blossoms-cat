@@ -10,19 +10,20 @@ import { decodeCQCode } from '@/napcat-onebot/helper/cqcode';
 import { MessageUnique } from 'napcat-common/src/message-unique';
 import { ChatType, ElementType, NapCatCore, Peer, RawMessage, SendArkElement, SendMessageElement } from 'napcat-core';
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
+import { QQIdSchema, checkIntegerInputs } from '../contract';
 import { ForwardMsgBuilder } from '@/napcat-core/helper/forward-msg-builder';
 import { stringifyWithBigInt } from 'napcat-common/src/helper';
 import { PacketMsg } from 'napcat-core/packet/message/message';
 import { rawMsgWithSendMsg } from 'napcat-core/packet/message/converter';
-import { Static, Type } from '@sinclair/typebox';
+import { Static, Type, type TSchema } from '@sinclair/typebox';
 import { MsgActionsExamples } from '@/napcat-onebot/action/msg/examples';
 import { OB11MessageMixTypeSchema } from '@/napcat-onebot/types/message';
 import { UploadForwardMsgParams } from '@/napcat-core/packet/transformer/message/UploadForwardMsgV2';
 
 export const SendMsgPayloadSchema = Type.Object({
   message_type: Type.Optional(Type.Union([Type.Literal('private'), Type.Literal('group')], { description: '消息类型 (private/group)' })),
-  user_id: Type.Optional(Type.String({ description: '用户QQ' })),
-  group_id: Type.Optional(Type.String({ description: '群号' })),
+  user_id: Type.Optional(QQIdSchema),
+  group_id: Type.Optional(QQIdSchema),
   message: OB11MessageMixTypeSchema,
   auto_escape: Type.Optional(Type.Union([Type.Boolean(), Type.String()], { description: '是否作为纯文本发送' })),
   // 以下为扩展字段
@@ -129,12 +130,19 @@ function isNode (msg: OB11MessageData): msg is OB11MessageNode {
 }
 
 export class SendMsgBase extends OneBotAction<SendMsgPayload, ReturnDataType> {
-  override payloadSchema = SendMsgPayloadSchema;
+  override payloadSchema: TSchema = SendMsgPayloadSchema;
   override returnSchema = SendMsgReturnSchema;
   override actionTags = ['消息接口'];
 
   protected override async check (payload: SendMsgPayload): Promise<BaseCheckResult> {
-    const messages = normalize(payload.message);
+    const inputError = checkIntegerInputs(SendMsgPayloadSchema, payload);
+    if (inputError) return { valid: false, message: inputError };
+    if (!payload || (typeof payload.message !== 'string' && (typeof payload.message !== 'object' || payload.message === null))) {
+      return { valid: false, message: 'message 必须为字符串、消息段或消息段数组' };
+    }
+    const checked = await super.check(payload);
+    if (!checked.valid) return checked;
+    const messages = normalize(payload.message, payload.auto_escape === true || payload.auto_escape === 'true');
     const nodeElementLength = getSpecialMsgNum(messages, OB11MessageDataType.node);
     if (nodeElementLength > 0 && nodeElementLength !== messages.length) {
       return {

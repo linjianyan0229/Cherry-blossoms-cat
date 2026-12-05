@@ -83,6 +83,8 @@ export class GoCQHTTPMarkMsgAsRead extends MarkMsgAsRead {
 }
 
 export class MarkAllMsgAsRead extends OneBotAction<void, null> {
+  override payloadSchema = Type.Object({});
+  override returnSchema = ReturnSchema;
   override actionName = ActionName._MarkAllMsgAsRead;
   override actionSummary = '标记所有消息已读';
   override actionTags = ['消息接口'];

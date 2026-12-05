@@ -13,6 +13,7 @@ type ReturnType = Static<typeof ReturnSchema>;
 
 export default class GetVersionInfo extends OneBotAction<void, ReturnType> {
   override actionName = ActionName.GetVersionInfo;
+  override payloadSchema = Type.Object({});
   override returnSchema = ReturnSchema;
   override actionSummary = '获取版本信息';
   override actionDescription = '获取版本信息';

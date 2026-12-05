@@ -20,6 +20,7 @@ export class RefuseOnlineFile extends OneBotAction<RefuseOnlineFilePayload, any>
   override payloadExample = {
     user_id: '123456789',
     msg_id: '123',
+    element_id: '456',
   };
 
   override returnExample = null;

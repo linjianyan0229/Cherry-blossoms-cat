@@ -23,7 +23,7 @@ export default class SetFriendAddRequest extends OneBotAction<SetFriendAddReques
     remark: '新朋友',
   };
 
-  override returnExample = {};
+  override returnExample = null;
 
   async _handle (payload: SetFriendAddRequestPayload): Promise<void> {
     const approve = payload.approve?.toString() !== 'false';
