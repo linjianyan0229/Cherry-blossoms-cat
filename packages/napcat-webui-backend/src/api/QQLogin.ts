@@ -192,8 +192,7 @@ export const QQRefreshQRcodeHandler: RequestHandler = async (_, res) => {
   if (WebUiDataRuntime.getQQLoginStatus()) {
     return sendError(res, 'QQ Is Logined');
   }
-  // 被踢下线后，后台会从 KickedOffLine 事件异步重启 Worker。不要在这个
-  // HTTP 请求里再次触发刷新/重启，否则 Worker 退出会打断该响应。
+  // 正在恢复时复用后台重启；失败退回 offline 后允许用户再次点击重试。
   if (WebUiDataRuntime.getQQLoginPhase() === 'reconnecting') {
     return sendSuccess(res, { qrcodeurl: '', restarting: true });
   }
@@ -201,6 +200,9 @@ export const QQRefreshQRcodeHandler: RequestHandler = async (_, res) => {
     const qrcodeurl = await WebUiDataRuntime.refreshQRCode();
     return sendSuccess(res, { qrcodeurl });
   } catch (error) {
+    if ((error as Error).message === 'QQ_LOGIN_SERVICE_RESTARTING') {
+      return sendSuccess(res, { qrcodeurl: '', restarting: true });
+    }
     return sendError(res, `QRCode Refresh Error: ${(error as Error).message}`);
   }
 };

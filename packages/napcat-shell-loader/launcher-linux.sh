@@ -45,7 +45,7 @@ while (($#)); do
 done
 case $display_mode in auto|system|xvfb) ;; *) fail '显示模式必须是 auto、system 或 xvfb' ;; esac
 [[ $(uname -s) == Linux ]] || fail '此启动器仅用于 Linux'
-command -v node >/dev/null || fail '需要系统 Node.js 20 或更新版本，仅用于文件准备'
+command -v node >/dev/null || fail '需要系统 Node.js 20 或更新版本，用于文件准备和进程重启'
 command -v flock >/dev/null || fail '需要 flock（util-linux），用于锁定专用运行目录'
 [[ $restore == 0 || $prepare_only == 0 ]] || fail '--restore 与 --prepare-only 不能同时使用'
 
@@ -92,8 +92,8 @@ if [[ $display_mode == auto ]]; then
 fi
 if [[ $display_mode == system ]]; then
   [[ -n ${DISPLAY:-} ]] || fail 'system 模式需要可用的 DISPLAY；也可选择 --display xvfb'
-  exec "${qq_args[@]}"
+  exec node "$launcher_dir/linux-restart-supervisor.cjs" "${qq_args[@]}"
 fi
 command -v xvfb-run >/dev/null || fail '无显示环境，需要 xvfb-run；也可设置 DISPLAY 使用 --display system'
 command -v xauth >/dev/null || fail 'Xvfb 模式需要 xauth'
-exec xvfb-run -a "${qq_args[@]}"
+exec xvfb-run -a node "$launcher_dir/linux-restart-supervisor.cjs" "${qq_args[@]}"

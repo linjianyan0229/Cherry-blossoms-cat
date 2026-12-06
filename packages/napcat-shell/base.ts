@@ -123,21 +123,16 @@ async function handleLogin (
 
   const loginListener = new NodeIKernelLoginListener();
   loginListener.onUserLoggedIn = (userid: string) => {
-    const tips = `当前账号(${userid})已登录,无法重复登录`;
-    logger.logError(tips);
-    WebUiDataRuntime.setQQLoginError(tips);
+    void WebUiDataRuntime.handleAlreadyLoggedIn().then(handled => {
+      if (handled) return;
+      const tips = `当前账号(${userid})已登录,无法重复登录`;
+      logger.logError(tips);
+      WebUiDataRuntime.setQQLoginError(tips);
+    });
   };
   loginListener.onQRCodeLoginSucceed = async (loginResult) => {
+    if (!WebUiDataRuntime.acceptLoginSuccess()) return;
     context.isLogined = true;
-    WebUiDataRuntime.setQQLoginStatus(true);
-    WebUiDataRuntime.setQQLoginError('');
-    const oneBotContext = WebUiDataRuntime.getOneBotContext();
-    if (oneBotContext?.core?.selfInfo) {
-      oneBotContext.core.selfInfo.online = true;
-      WebUiDataRuntime.setQQLoginPhase('ready');
-    } else {
-      WebUiDataRuntime.setQQLoginPhase('initializing');
-    }
     inner_resolve({
       uid: loginResult.uid,
       uin: loginResult.uin,
@@ -246,9 +241,8 @@ async function handleLoginInner (context: { isLogined: boolean; loginFlowInitial
     context.isLogined = false;
     const msfStatus = loginService.getMsfStatus();
     if (msfStatus === 2) {
-      // KickedOffLine 会在后台负责重启 Worker。这里不能重启：该回调由
-      // RefreshQRcode HTTP 请求触发，重启会中断正在等待响应的请求。
-      WebUiDataRuntime.setQQLoginPhase('reconnecting');
+      // 失效的原生会话不能再次取码；重启回调延迟退出，让 HTTP 响应先返回。
+      await WebUiDataRuntime.recoverLoginSession();
       throw new Error('QQ_LOGIN_SERVICE_RESTARTING');
     }
     const requested = loginService.getQRCodePicture();
@@ -493,7 +487,10 @@ async function handleLoginInner (context: { isLogined: boolean; loginFlowInitial
       }
     });
   });
-  if (quickLoginUin) {
+  if (process.env['NAPCAT_SKIP_AUTO_LOGIN'] === '1') {
+    logger.log('登录服务重建完成，等待重新扫码登录');
+    loginService.getQRCodePicture();
+  } else if (quickLoginUin) {
     if (historyLoginList.some(u => u.uin === quickLoginUin)) {
       logger.log('正在快速登录 ', quickLoginUin);
       loginService.quickLoginWithUin(quickLoginUin)
@@ -833,7 +830,7 @@ export class NapCatShell {
 
     // 监听下线并同步到 WebUI
     // KickedOffLine：账号被踢下线；SelfOffline：静默离线（服务端会话语义失效但无通知）。
-    // 两者复用同一条恢复链路：同步 WebUI -> 重启 Worker -> 快速登录。
+    // 两者复用同一条恢复链路：同步 WebUI -> 重建进程 -> 等待新扫码。
     const handleOffline = createOfflineRecovery({
       isOnline: () => this.core.selfInfo.online === true,
       onOffline: (tips) => {
@@ -842,13 +839,14 @@ export class NapCatShell {
         WebUiDataRuntime.setQQLoginPhase('reconnecting');
       },
       onRecovered: () => {
+        if (WebUiDataRuntime.isLoginSessionInvalidated()) return;
         WebUiDataRuntime.setQQLoginStatus(true);
         WebUiDataRuntime.setQQLoginError('');
         WebUiDataRuntime.setQQLoginPhase('ready');
       },
       restart: async (tips) => {
         try {
-          const restartResult = await WebUiDataRuntime.requestRestartProcess();
+          const restartResult = await WebUiDataRuntime.recoverLoginSession(tips);
           this.context.logger.logWarn('[Core] [Login] 账号已离线，正在重启 Worker 以重新创建 QQ 登录服务', restartResult);
           if (restartResult.result) return true;
           WebUiDataRuntime.setQQLoginPhase('offline');
@@ -860,7 +858,10 @@ export class NapCatShell {
         return false;
       },
     });
-    this.core.event.on('KickedOffLine', (tips: string) => handleOffline(tips, false));
+    this.core.event.on('KickedOffLine', (tips: string) => {
+      WebUiDataRuntime.invalidateLoginSession(tips);
+      handleOffline(tips, false);
+    });
     this.core.event.on('SelfOffline', (tips: string) => handleOffline(tips, true));
     // 使用 NapCatAdapterManager 统一管理协议适配器
     const adapterManager = new NapCatAdapterManager(this.core, this.context, this.context.pathWrapper);

@@ -97,22 +97,17 @@ export async function NCoreInitFramework (
     const loginListener = new NodeIKernelLoginListener();
 
     loginListener.onUserLoggedIn = (userid: string) => {
-      const tips = `当前账号(${userid})已登录,无法重复登录`;
-      logger.logError(tips);
-      WebUiDataRuntime.setQQLoginError(tips);
+      void WebUiDataRuntime.handleAlreadyLoggedIn().then(handled => {
+        if (handled) return;
+        const tips = `当前账号(${userid})已登录,无法重复登录`;
+        logger.logError(tips);
+        WebUiDataRuntime.setQQLoginError(tips);
+      });
     };
 
     loginListener.onQRCodeLoginSucceed = async (loginResult) => {
+      if (!WebUiDataRuntime.acceptLoginSuccess()) return;
       loginContext.isLogined = true;
-      WebUiDataRuntime.setQQLoginStatus(true);
-      WebUiDataRuntime.setQQLoginError('');
-      const oneBotContext = WebUiDataRuntime.getOneBotContext();
-      if (oneBotContext?.core?.selfInfo) {
-        oneBotContext.core.selfInfo.online = true;
-        WebUiDataRuntime.setQQLoginPhase('ready');
-      } else {
-        WebUiDataRuntime.setQQLoginPhase('initializing');
-      }
       await new Promise<void>(resolve => {
         registerInitCallback(() => resolve());
       });
@@ -228,13 +223,14 @@ export async function NCoreInitFramework (
       WebUiDataRuntime.setQQLoginPhase('reconnecting');
     },
     onRecovered: () => {
+      if (WebUiDataRuntime.isLoginSessionInvalidated()) return;
       WebUiDataRuntime.setQQLoginStatus(true);
       WebUiDataRuntime.setQQLoginError('');
       WebUiDataRuntime.setQQLoginPhase('ready');
     },
     restart: async (tips) => {
       try {
-        const restartResult = await WebUiDataRuntime.requestRestartProcess();
+        const restartResult = await WebUiDataRuntime.recoverLoginSession(tips);
         logger.logWarn('[NapCat] [Framework] 账号已离线，正在重启 Worker 以重新创建 QQ 登录服务', restartResult);
         if (restartResult.result) return true;
         WebUiDataRuntime.setQQLoginPhase('offline');
@@ -246,7 +242,10 @@ export async function NCoreInitFramework (
       return false;
     },
   });
-  loaderObject.core.event.on('KickedOffLine', (tips: string) => handleOffline(tips, false));
+  loaderObject.core.event.on('KickedOffLine', (tips: string) => {
+    WebUiDataRuntime.invalidateLoginSession(tips);
+    handleOffline(tips, false);
+  });
   loaderObject.core.event.on('SelfOffline', (tips: string) => handleOffline(tips, true));
 }
 

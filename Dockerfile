@@ -21,7 +21,7 @@ LABEL org.opencontainers.image.title="Cherry-blossoms-cat" \
       org.opencontainers.image.revision="$SOURCE_REVISION" \
       cat.cherry-blossoms.qq.version="$QQ_VERSION"
 
-# Node is used by linux-prepare.cjs for file preparation. QQ's own Electron runs
+# Node prepares files and supervises restarts. QQ's own Electron runs
 # the application. Keep the complete extracted QQ payload, including copyrights.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \

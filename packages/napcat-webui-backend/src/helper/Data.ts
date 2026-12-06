@@ -45,7 +45,7 @@ const LoginRuntime: LoginRuntimeType = {
       return { result: false, message: '新设备登录功能未初始化' };
     },
     onRestartProcessRequested: async () => {
-      return { result: false, message: '重启功能未初始化' };
+      return { result: false, message: '当前启动方式不支持进程重启，请从外部重启 QQ/NapCat' };
     },
     QQLoginList: [],
     NewQQLoginList: [],
@@ -59,6 +59,10 @@ const LoginRuntime: LoginRuntimeType = {
 // QQ 的取码回调不带请求 ID；同一时间只允许一个刷新在等待回调。
 let refresh: { promise: Promise<string>; resolve: (url: string) => void; reject: (error: Error) => void; } | undefined;
 let retiredQRCode = '';
+// 被踢的原生 Session 只能随进程重建，不能通过再次扫码或迟到的成功事件复用。
+let loginSessionInvalidated = false;
+let restartRequest: Promise<{ result: boolean; message: string; }> | undefined;
+const recoveryMessage = '登录服务正在恢复，请等待新二维码；恢复失败时请点击重启 NapCat';
 
 function retireQRCode () {
   if (LoginRuntime.QQQRCodeURL) retiredQRCode = LoginRuntime.QQQRCodeURL;
@@ -109,6 +113,7 @@ export const WebUiDataRuntime = {
   },
 
   setQQLoginStatus (status: LoginRuntimeType['QQLoginStatus']): void {
+    if (status && loginSessionInvalidated) return;
     LoginRuntime.QQLoginStatus = status;
     if (status) {
       WebUiDataRuntime.setQQLoginPhase(LoginRuntime.QQLoginPhase === 'ready' ? 'ready' : 'initializing');
@@ -116,6 +121,7 @@ export const WebUiDataRuntime = {
   },
 
   setQQLoginPhase (phase: QQLoginPhase): void {
+    if (loginSessionInvalidated && phase !== 'reconnecting' && phase !== 'offline') return;
     LoginRuntime.QQLoginPhase = phase;
     if (phase === 'ready' || phase === 'initializing' || phase === 'reconnecting' || phase === 'offline') {
       retireQRCode();
@@ -127,9 +133,48 @@ export const WebUiDataRuntime = {
     return LoginRuntime.QQLoginPhase;
   },
 
+  isLoginSessionInvalidated (): boolean {
+    return loginSessionInvalidated;
+  },
+
+  acceptLoginSuccess (): boolean {
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return false;
+    const selfInfo = LoginRuntime.OneBotContext?.core?.selfInfo;
+    // 已初始化的 Core 必须以原生在线事件为准，登录回调不能把旧 Core 改成在线。
+    if (selfInfo && selfInfo.online !== true) return false;
+    WebUiDataRuntime.setQQLoginStatus(true);
+    LoginRuntime.QQLoginError = '';
+    WebUiDataRuntime.setQQLoginPhase(selfInfo ? 'ready' : 'initializing');
+    return true;
+  },
+
+  invalidateLoginSession (message: string): void {
+    loginSessionInvalidated = true;
+    LoginRuntime.QQLoginStatus = false;
+    LoginRuntime.QQLoginError = message;
+    WebUiDataRuntime.setQQLoginPhase('reconnecting');
+  },
+
+  async recoverLoginSession (message = recoveryMessage) {
+    WebUiDataRuntime.invalidateLoginSession(message);
+    const result = await WebUiDataRuntime.requestRestartProcess();
+    if (!result.result) {
+      WebUiDataRuntime.setQQLoginPhase('offline');
+      LoginRuntime.QQLoginError = `${message}\n登录服务重启失败：${result.message}`;
+    }
+    return result;
+  },
+
+  async handleAlreadyLoggedIn (): Promise<boolean> {
+    const selfInfo = LoginRuntime.OneBotContext?.core?.selfInfo;
+    if (!loginSessionInvalidated && LoginRuntime.QQLoginStatus && (!selfInfo || selfInfo.online === true)) return false;
+    await WebUiDataRuntime.recoverLoginSession('检测到旧 QQ 登录会话残留，正在重新创建登录服务');
+    return true;
+  },
+
   prepareLoginQRCodeOnConnect (): boolean {
     const phase = LoginRuntime.QQLoginPhase;
-    if (LoginRuntime.QQLoginStatus || LoginRuntime.QQQRCodeURL ||
+    if (loginSessionInvalidated || LoginRuntime.QQLoginStatus || LoginRuntime.QQQRCodeURL ||
       (phase !== 'waiting_qrcode' && phase !== 'generating_qrcode' && phase !== 'offline')) return false;
     LoginRuntime.QQLoginPhase = 'generating_qrcode';
     return true;
@@ -137,7 +182,7 @@ export const WebUiDataRuntime = {
 
   receiveLoginQRCode (url: string): boolean {
     const phase = LoginRuntime.QQLoginPhase;
-    if (LoginRuntime.QQLoginStatus || (phase !== 'generating_qrcode' && phase !== 'waiting_qrcode') || !url || url === retiredQRCode) return false;
+    if (loginSessionInvalidated || LoginRuntime.QQLoginStatus || (phase !== 'generating_qrcode' && phase !== 'waiting_qrcode') || !url || url === retiredQRCode) return false;
     if (LoginRuntime.QQQRCodeURL !== url) retireQRCode();
     LoginRuntime.QQQRCodeURL = url;
     LoginRuntime.QQLoginPhase = 'waiting_qrcode';
@@ -210,6 +255,7 @@ export const WebUiDataRuntime = {
   },
 
   requestQuickLogin: function (uin) {
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onQuickLoginRequested(uin);
   } as LoginRuntimeType['NapCatHelper']['onQuickLoginRequested'],
 
@@ -218,6 +264,7 @@ export const WebUiDataRuntime = {
   },
 
   requestPasswordLogin: function (uin: string, passwordMd5: string) {
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onPasswordLoginRequested(uin, passwordMd5);
   } as LoginRuntimeType['NapCatHelper']['onPasswordLoginRequested'],
 
@@ -226,6 +273,7 @@ export const WebUiDataRuntime = {
   },
 
   requestCaptchaLogin: function (uin: string, passwordMd5: string, ticket: string, randstr: string, sid: string) {
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onCaptchaLoginRequested(uin, passwordMd5, ticket, randstr, sid);
   } as LoginRuntimeType['NapCatHelper']['onCaptchaLoginRequested'],
 
@@ -234,6 +282,7 @@ export const WebUiDataRuntime = {
   },
 
   requestNewDeviceLogin: function (uin: string, passwordMd5: string, newDevicePullQrCodeSig: string) {
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onNewDeviceLoginRequested(uin, passwordMd5, newDevicePullQrCodeSig);
   } as LoginRuntimeType['NapCatHelper']['onNewDeviceLoginRequested'],
 
@@ -285,10 +334,22 @@ export const WebUiDataRuntime = {
   },
 
   requestRestartProcess: async function () {
-    return await LoginRuntime.NapCatHelper.onRestartProcessRequested();
+    if (restartRequest) return restartRequest;
+    const pending = Promise.resolve().then(() => LoginRuntime.NapCatHelper.onRestartProcessRequested()).catch((error: unknown) => ({
+      result: false, message: error instanceof Error ? error.message : String(error),
+    }));
+    restartRequest = pending;
+    const result = await pending;
+    if (result.result) {
+      WebUiDataRuntime.invalidateLoginSession('正在重启 NapCat，请等待新的二维码');
+    } else {
+      restartRequest = undefined;
+    }
+    return result;
   },
 
   setQQLoginError (error: string): void {
+    if (loginSessionInvalidated && !error) return;
     LoginRuntime.QQLoginError = error;
   },
 
@@ -305,6 +366,10 @@ export const WebUiDataRuntime = {
   },
 
   async refreshQRCode (): Promise<string> {
+    if (loginSessionInvalidated) {
+      const result = await WebUiDataRuntime.recoverLoginSession();
+      throw new Error(result.result ? 'QQ_LOGIN_SERVICE_RESTARTING' : result.message);
+    }
     if (refresh) return refresh.promise;
     if (LoginRuntime.QQLoginStatus || LoginRuntime.QQLoginPhase === 'qrcode_scanned' || LoginRuntime.QQLoginPhase === 'reconnecting') {
       throw new Error('当前登录阶段无法刷新二维码');
@@ -323,8 +388,10 @@ export const WebUiDataRuntime = {
     const fail = (cause: unknown) => {
       if (refresh !== pending) return;
       const error = cause instanceof Error ? cause : new Error(String(cause));
-      LoginRuntime.QQLoginPhase = 'offline';
-      LoginRuntime.QQLoginError = error.message;
+      if (!loginSessionInvalidated) {
+        LoginRuntime.QQLoginPhase = 'offline';
+        LoginRuntime.QQLoginError = error.message;
+      }
       pending.reject(error);
     };
     const timer = setTimeout(() => fail(new Error('二维码刷新超时：QQ 登录服务未返回新的二维码')), 10_000);
