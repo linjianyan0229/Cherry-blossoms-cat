@@ -1,7 +1,7 @@
 export const FileActionsExamples = {
   GetFile: {
     payload: { file: 'file_id_123' },
-    response: { file: '/path/to/file', url: 'http://...', file_size: 1024, file_name: 'test.jpg' },
+    response: { file: '/path/to/file', url: 'http://...', file_size: '1024', file_name: 'test.jpg' },
   },
   GetGroupFileUrl: {
     payload: { group_id: '123456', file_id: 'file_id_123', busid: 102 },

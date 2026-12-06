@@ -229,7 +229,9 @@ export class OB11HttpServerAdapter extends IOB11NetworkAdapter<HttpServerConfig>
     let echo;
     try {
       receiveData = json5.parse(message.toString());
+      if (!receiveData || typeof receiveData !== 'object' || Array.isArray(receiveData)) throw new Error('Expected an action object');
       echo = receiveData.echo;
+      if (typeof receiveData.action !== 'string' || (receiveData.params !== undefined && (!receiveData.params || typeof receiveData.params !== 'object' || Array.isArray(receiveData.params)))) throw new Error('Invalid action or params');
     } catch {
       await this.checkStateAndReply<unknown>(OB11Response.error('json解析失败,请检查数据格式', 1400, echo), wsClient);
       return;
@@ -242,9 +244,9 @@ export class OB11HttpServerAdapter extends IOB11NetworkAdapter<HttpServerConfig>
       await this.checkStateAndReply<unknown>(OB11Response.error('不支持的API ' + receiveData.action, 1404, echo), wsClient);
       return;
     }
-    const retdata = await action.websocketHandle(receiveData.params, echo ?? '', this.name, this.config, {
+    const retdata = await action.websocketHandle(receiveData.params, echo, this.name, this.config, {
       send: async (data: object) => {
-        await this.checkStateAndReply<unknown>({ ...OB11Response.ok(data, echo ?? '', true) }, wsClient);
+        await this.checkStateAndReply<unknown>({ ...OB11Response.ok(data, echo, true) }, wsClient);
       },
     });
     await this.checkStateAndReply<unknown>({ ...retdata }, wsClient);
@@ -269,8 +271,8 @@ export class OB11HttpServerAdapter extends IOB11NetworkAdapter<HttpServerConfig>
       const body = req.is('application/x-www-form-urlencoded') ? decodeQzonePublicHttpParameters(req.body) : req.body;
       payload = req.method === 'GET' ? query : { ...body, ...query };
     }
-    const payload_echo = payload['echo'];
-    const real_echo = payload_echo ?? Math.random().toString(36).substring(2, 15);
+    payload ??= {};
+    const real_echo = Object.prototype.hasOwnProperty.call(payload, 'echo') ? payload['echo'] : Math.random().toString(36).substring(2, 15);
 
     if (action) {
       const useStream = action.useStream;
@@ -298,7 +300,7 @@ export class OB11HttpServerAdapter extends IOB11NetworkAdapter<HttpServerConfig>
         return res.json(OB11Response.error((error as Error)?.stack?.toString() || (error as Error)?.message || 'Error Handle', 200, real_echo));
       }
     } else {
-      return res.json(OB11Response.error('不支持的Api ' + actionName, 200, real_echo));
+      return res.status(404).json(OB11Response.error('不支持的Api ' + actionName, 1404, real_echo));
     }
   }
 
@@ -308,7 +310,7 @@ export class OB11HttpServerAdapter extends IOB11NetworkAdapter<HttpServerConfig>
       res.json(OB11Response.error('Server is closed', 200));
       return;
     }
-    this.httpApiRequest(req, res);
+    await this.httpApiRequest(req, res);
   }
 
   async reload (newConfig: HttpServerConfig) {

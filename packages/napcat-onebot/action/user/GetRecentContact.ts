@@ -41,6 +41,10 @@ export default class GetRecentContact extends OneBotAction<GetRecentContactPaylo
       msgTime: '1734567890',
       msgId: '12345',
       lastestMsg: {},
+      remark: '',
+      chatType: 1,
+      sendNickName: '昵称',
+      sendMemberName: '',
     },
   ];
 

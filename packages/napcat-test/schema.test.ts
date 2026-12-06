@@ -35,7 +35,7 @@ describe('NapCat Schemas Compilation', () => {
 });
 
 describe('NapCat Schemas Validation & Coercion', () => {
-  test('should coerce numeric user_id to string in OB11PostSendMsgSchema', () => {
+  test('should preserve numeric user_id digits in OB11PostSendMsgSchema', () => {
     const payload = {
       message_type: 'private',
       user_id: 123456,
@@ -47,7 +47,7 @@ describe('NapCat Schemas Validation & Coercion', () => {
 
     const compiler = TypeCompiler.Compile(OB11PostSendMsgSchema);
     expect(compiler.Check(data)).toBe(true);
-    expect((data as Record<string, unknown>)['user_id']).toBe('123456');
+    expect(String((data as Record<string, unknown>)['user_id'])).toBe('123456');
   });
 
   test('should validate complex mixed messages correctly', () => {

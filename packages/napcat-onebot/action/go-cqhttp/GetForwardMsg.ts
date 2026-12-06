@@ -6,6 +6,7 @@ import { Static, Type } from '@sinclair/typebox';
 import { ChatType, ElementType, MsgSourceType, NTMsgType, RawMessage } from 'napcat-core';
 import { isNumeric } from 'napcat-common/src/helper';
 import { GoCQHTTPActionsExamples } from '../example/GoCQHTTPActionsExamples';
+import { OB11MessageNodeSchema } from '@/napcat-onebot/types/message';
 
 const PayloadSchema = Type.Object({
   message_id: Type.Optional(Type.String({ description: '消息ID' })),
@@ -15,6 +16,7 @@ const PayloadSchema = Type.Object({
 type PayloadType = Static<typeof PayloadSchema>;
 
 const ReturnSchema = Type.Object({
+  message: Type.Array(OB11MessageNodeSchema, { description: 'OneBot 11 合并转发节点' }),
   messages: Type.Optional(Type.Array(Type.Unknown(), { description: '消息列表' })),
 }, { description: '合并转发消息' });
 
@@ -38,7 +40,7 @@ export class GoCQHTTPGetForwardMsgAction extends OneBotAction<PayloadType, Retur
     return {
       type: OB11MessageDataType.node,
       data: {
-        user_id: message.user_id,
+        user_id: message.user_id ?? message.sender.user_id,
         nickname: message.sender.nickname,
         message: [],
         content: [],
@@ -56,6 +58,7 @@ export class GoCQHTTPGetForwardMsgAction extends OneBotAction<PayloadType, Retur
         if (isForward(msgdata)) {
           const newNode = this.createTemplateNode(message);
           newNode.data.message = await this.parseForward(msgdata.data.content ?? []);
+          newNode.data.content = newNode.data.message;
 
           templateNode.data.message.push(newNode);
         } else {
@@ -67,6 +70,7 @@ export class GoCQHTTPGetForwardMsgAction extends OneBotAction<PayloadType, Retur
           }
         }
       }
+      templateNode.data.content = templateNode.data.message;
       retMsg.push(templateNode);
     }
 
@@ -127,6 +131,7 @@ export class GoCQHTTPGetForwardMsgAction extends OneBotAction<PayloadType, Retur
       if (firstMsg && isForward(firstMsg)) {
         return {
           messages: firstMsg.data.content,
+          message: await this.parseForward(firstMsg.data.content ?? []),
         };
       }
       throw new Error('protocolFallbackLogic: 找不到相关的聊天记录');
@@ -159,7 +164,7 @@ export class GoCQHTTPGetForwardMsgAction extends OneBotAction<PayloadType, Retur
         if (firstMsg && isForward(firstMsg)) {
           const forwardContent = firstMsg.data.content;
           if (forwardContent) {
-            return { messages: forwardContent };
+            return { messages: forwardContent, message: await this.parseForward(forwardContent) };
           }
         }
       }

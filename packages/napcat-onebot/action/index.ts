@@ -1,4 +1,5 @@
 import GetMsg from './msg/GetMsg';
+import { createRateLimitedDispatcher, deferredAction } from './dispatch';
 import GetLoginInfo from './system/GetLoginInfo';
 import GetFriendList from './user/GetFriendList';
 import GetGroupList from './group/GetGroupList';
@@ -358,7 +359,6 @@ export function getAllHandlers (obContext: NapCatOneBot11Adapter, core: NapCatCo
     new GetGuildProfile(obContext, core),
     new GoCQHTTPGetModelShow(obContext, core),
     new GoCQHTTPSetModelShow(obContext, core),
-    new GoCQHTTPCheckUrlSafely(obContext, core),
     new SetInputStatus(obContext, core),
     new GetCSRF(obContext, core),
     new GetCredentials(obContext, core),
@@ -423,18 +423,24 @@ export function createActionMap (obContext: NapCatOneBot11Adapter, core: NapCatC
   };
 
   const _map = new Map<keyof MapType, HandlerUnion>();
+  const rateLimited = createRateLimitedDispatcher(() => obContext?.configLoader?.configData?.api?.rateLimitInterval ?? 500);
+  const immediate = (task: () => Promise<void>) => { task(); };
+
+  function register (h: HandlerUnion) {
+    if ([h.actionName, `${h.actionName}_async`, `${h.actionName}_rate_limited`].some(name => _map.has(name as keyof MapType))) {
+      throw new Error(`Duplicate action: ${h.actionName}`);
+    }
+    _map.set(h.actionName as keyof MapType, h);
+    _map.set(`${h.actionName}_async` as keyof MapType, deferredAction(h, immediate));
+    _map.set(`${h.actionName}_rate_limited` as keyof MapType, deferredAction(h, rateLimited));
+  }
 
   actionHandlers.forEach(h => {
-    _map.set(h.actionName as keyof MapType, h);
-    _map.set(`${h.actionName}_async` as keyof MapType, h);
-    _map.set(`${h.actionName}_rate_limited` as keyof MapType, h);
+    register(h);
   });
   AutoRegisterRouter.forEach((ActionClass) => {
     const handlerInstance = new ActionClass(obContext, core); // 延迟实例化
-    const actionName = handlerInstance.actionName; // 获取 actionName
-    _map.set(actionName as keyof MapType, handlerInstance as HandlerUnion);
-    _map.set(`${actionName}_async` as keyof MapType, handlerInstance as HandlerUnion);
-    _map.set(`${actionName}_rate_limited` as keyof MapType, handlerInstance as HandlerUnion);
+    register(handlerInstance as HandlerUnion);
   });
   // function get<K extends keyof MapType>(key: K): MapType[K];
   // function get<K extends keyof MapType>(key: K): null;
@@ -452,14 +458,14 @@ export function createActionMap (obContext: NapCatOneBot11Adapter, core: NapCatC
     params: unknown,
     adapter: string,
     config: NetworkAdapterConfig
-  ): Promise<MapType[K] extends OneBotAction<any, infer R> ? R : never> {
+  ): Promise<K extends `${string}_async` | `${string}_rate_limited` ? null : MapType[K] extends OneBotAction<any, infer R> ? R extends void ? null : R : never> {
     const action = _map.get(actionName);
     if (!action) {
       throw new Error(`Action ${String(actionName)} not found`);
     }
 
     const result = await (action as any).handle(params, adapter, config);
-    if (result.status !== 'ok' || !result.data) {
+    if (result.status !== 'ok' && result.status !== 'async') {
       throw new Error(`Action ${String(actionName)} failed: ${result.message || 'No data returned'}`);
     }
 

@@ -11,6 +11,8 @@ Cherry-blossoms-cat starts from the NapCat v4.18.42 source snapshot and uses its
 
 The NapCat release version and the installed QQ/NTQQ client version are separate. Track both when investigating compatibility.
 
+OneBot 动作、参数与返回契约的本轮维护记录见 [M06_MAINTENANCE.md](M06_MAINTENANCE.md)，协议分类与兼容边界见 [ONEBOT_API_COMPATIBILITY.md](ONEBOT_API_COMPATIBILITY.md)。
+
 ## QQ/NTQQ compatibility checklist
 
 Linux QQ 的官方版本来源、维护清单、检查命令和每个版本的验证步骤见 [LINUX_QQ_MAINTENANCE.md](LINUX_QQ_MAINTENANCE.md)。
