@@ -16,6 +16,8 @@ test('kicked session discards its code and every delayed login success until a n
   runtime.receiveLoginQRCode('old-code');
   runtime.setOneBotContext({ core: { selfInfo: { online: false } } });
   runtime.invalidateLoginSession('账号已下线');
+  runtime.setQQLoginError('迟到的旧登录错误');
+  runtime.setQQLoginError('');
   runtime.setQQLoginPhase('waiting_qrcode');
   runtime.setQQLoginStatus(true);
   runtime.setQQLoginPhase('ready');
@@ -25,6 +27,7 @@ test('kicked session discards its code and every delayed login success until a n
   expect(runtime.getQQLoginStatus()).toBe(false);
   expect(runtime.getQQLoginPhase()).toBe('reconnecting');
   expect(runtime.getQQLoginQrcodeURL()).toBe('');
+  expect(runtime.getQQLoginError()).toBe('账号已下线');
   expect(runtime.getOneBotContext().core.selfInfo.online).toBe(false);
 });
 
@@ -103,16 +106,38 @@ test('a throwing restart callback is reported and can be retried', async () => {
   expect(restart).toHaveBeenCalledTimes(2);
 });
 
-test('invalidated sessions reject quick/password/captcha/new-device login before invoking native code', async () => {
+test.each(['invalidated', 'offline-core'])('%s sessions reject quick/password/captcha/new-device login before invoking native code', async (state) => {
   const native = vi.fn(async () => ({ result: true, message: '' }));
   runtime.setQuickLoginCall(native);
   runtime.setPasswordLoginCall(native);
   runtime.setCaptchaLoginCall(native);
   runtime.setNewDeviceLoginCall(native);
-  runtime.invalidateLoginSession('kicked');
+  if (state === 'invalidated') runtime.invalidateLoginSession('kicked');
+  else runtime.setOneBotContext({ core: { selfInfo: { online: false } } });
   const results = await Promise.all([runtime.requestQuickLogin('123'), runtime.requestPasswordLogin('123', 'md5'), runtime.requestCaptchaLogin('123', 'md5', 'ticket', 'rand', 'sid'), runtime.requestNewDeviceLogin('123', 'md5', 'sig')]);
   expect(results.every(result => !result.result)).toBe(true);
   expect(native).not.toHaveBeenCalled();
+});
+
+test('manual restart failure before login preserves the usable QR code', async () => {
+  runtime.receiveLoginQRCode('usable-code');
+  runtime.setRestartProcessCall(createSingleProcessRestart(false, vi.fn()));
+  expect((await runtime.requestRestartProcess()).result).toBe(false);
+  expect(runtime.getQQLoginQrcodeURL()).toBe('usable-code');
+  expect(runtime.isLoginSessionInvalidated()).toBe(false);
+  expect(runtime.getQQLoginPhase()).toBe('waiting_qrcode');
+});
+
+test('detecting a stale native service during refresh clears the pending request and leaves failure retryable', async () => {
+  runtime.setRestartProcessCall(async () => ({ result: false, message: 'restart unavailable' }));
+  runtime.setRefreshQRCodeCallback(async () => { await runtime.recoverLoginSession(); });
+  await expect(runtime.refreshQRCode()).rejects.toThrow('QQ_LOGIN_SERVICE_RESTARTING');
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(runtime.getQQLoginPhase()).toBe('offline');
+  expect(runtime.getQQLoginError()).toContain('restart unavailable');
+  runtime.setRestartProcessCall(async () => ({ result: true, message: 'ok' }));
+  await expect(runtime.refreshQRCode()).rejects.toThrow('QQ_LOGIN_SERVICE_RESTARTING');
 });
 
 test('temporary network loss still allows native self-recovery without a restart', async () => {
@@ -164,4 +189,21 @@ test('refresh endpoint retries a failed restart and reports restarting, not alre
   const response = { json, status: vi.fn().mockReturnThis() };
   await QQRefreshQRcodeHandler({} as never, response as never, vi.fn());
   expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 0, data: { qrcodeurl: '', restarting: true } }));
+});
+
+test('refresh reconciles a stale logged-in flag against the offline Core before rejecting the request', async () => {
+  const { QQRefreshQRcodeHandler } = await import('../napcat-webui-backend/src/api/QQLogin');
+  const native = vi.fn(async () => {});
+  const restart = vi.fn(async () => ({ result: true, message: 'ok' }));
+  runtime.setQQLoginStatus(true);
+  runtime.setQQLoginPhase('ready');
+  runtime.setOneBotContext({ core: { selfInfo: { online: false } } });
+  runtime.setRestartProcessCall(restart);
+  runtime.setRefreshQRCodeCallback(native);
+  const json = vi.fn();
+  await QQRefreshQRcodeHandler({} as never, { json, status: vi.fn().mockReturnThis() } as never, vi.fn());
+  expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 0, data: { qrcodeurl: '', restarting: true } }));
+  expect(native).not.toHaveBeenCalled();
+  expect(restart).toHaveBeenCalledTimes(1);
+  expect(runtime.getQQLoginStatus()).toBe(false);
 });

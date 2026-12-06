@@ -101,6 +101,11 @@ export const WebUiDataRuntime = {
   },
 
   getQQLoginStatus (): LoginRuntimeType['QQLoginStatus'] {
+    // 原生在线事件与离线恢复回调之间也不能把已离线账号报成“已登录”。
+    if (LoginRuntime.QQLoginStatus && LoginRuntime.OneBotContext?.core?.selfInfo?.online === false) {
+      LoginRuntime.QQLoginStatus = false;
+      if (LoginRuntime.QQLoginPhase !== 'reconnecting') WebUiDataRuntime.setQQLoginPhase('offline');
+    }
     return LoginRuntime.QQLoginStatus;
   },
 
@@ -255,7 +260,7 @@ export const WebUiDataRuntime = {
   },
 
   requestQuickLogin: function (uin) {
-    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting' || LoginRuntime.OneBotContext?.core?.selfInfo?.online === false) return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onQuickLoginRequested(uin);
   } as LoginRuntimeType['NapCatHelper']['onQuickLoginRequested'],
 
@@ -264,7 +269,7 @@ export const WebUiDataRuntime = {
   },
 
   requestPasswordLogin: function (uin: string, passwordMd5: string) {
-    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting' || LoginRuntime.OneBotContext?.core?.selfInfo?.online === false) return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onPasswordLoginRequested(uin, passwordMd5);
   } as LoginRuntimeType['NapCatHelper']['onPasswordLoginRequested'],
 
@@ -273,7 +278,7 @@ export const WebUiDataRuntime = {
   },
 
   requestCaptchaLogin: function (uin: string, passwordMd5: string, ticket: string, randstr: string, sid: string) {
-    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting' || LoginRuntime.OneBotContext?.core?.selfInfo?.online === false) return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onCaptchaLoginRequested(uin, passwordMd5, ticket, randstr, sid);
   } as LoginRuntimeType['NapCatHelper']['onCaptchaLoginRequested'],
 
@@ -282,7 +287,7 @@ export const WebUiDataRuntime = {
   },
 
   requestNewDeviceLogin: function (uin: string, passwordMd5: string, newDevicePullQrCodeSig: string) {
-    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting') return Promise.resolve({ result: false, message: recoveryMessage });
+    if (loginSessionInvalidated || LoginRuntime.QQLoginPhase === 'reconnecting' || LoginRuntime.OneBotContext?.core?.selfInfo?.online === false) return Promise.resolve({ result: false, message: recoveryMessage });
     return LoginRuntime.NapCatHelper.onNewDeviceLoginRequested(uin, passwordMd5, newDevicePullQrCodeSig);
   } as LoginRuntimeType['NapCatHelper']['onNewDeviceLoginRequested'],
 
@@ -349,7 +354,7 @@ export const WebUiDataRuntime = {
   },
 
   setQQLoginError (error: string): void {
-    if (loginSessionInvalidated && !error) return;
+    if (loginSessionInvalidated) return;
     LoginRuntime.QQLoginError = error;
   },
 
@@ -366,7 +371,7 @@ export const WebUiDataRuntime = {
   },
 
   async refreshQRCode (): Promise<string> {
-    if (loginSessionInvalidated) {
+    if (loginSessionInvalidated || (LoginRuntime.OneBotContext?.core?.selfInfo?.online === false && LoginRuntime.QQLoginPhase !== 'reconnecting')) {
       const result = await WebUiDataRuntime.recoverLoginSession();
       throw new Error(result.result ? 'QQ_LOGIN_SERVICE_RESTARTING' : result.message);
     }
