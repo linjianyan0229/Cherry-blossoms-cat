@@ -2,6 +2,7 @@
 
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
+const { constants } = require('node:os');
 const fs = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -52,7 +53,8 @@ async function main () {
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
   try {
-    while (stopCode === undefined) {
+    while (true) {
+      if (stopCode !== undefined) return stopCode;
       child = spawn(command, args, { env, detached: true, stdio: 'inherit' });
       const outcome = await new Promise((resolve, reject) => {
         child.once('error', reject);
@@ -69,12 +71,11 @@ async function main () {
       child = undefined;
       if (stopCode !== undefined) return stopCode;
       if (outcome.code !== RESTART_EXIT_CODE || outcome.signal) {
-        return outcome.code ?? (outcome.signal === 'SIGINT' ? 130 : 143);
+        return outcome.code ?? (128 + (constants.signals[outcome.signal] || 1));
       }
       // 重启后等待新扫码，禁止命令行、环境变量和 WebUI 配置自动登录被踢账号。
       env.NAPCAT_SKIP_AUTO_LOGIN = '1';
     }
-    return stopCode;
   } finally {
     clearTimeout(killTimer);
     process.off('SIGTERM', stop);

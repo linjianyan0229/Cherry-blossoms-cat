@@ -123,12 +123,12 @@ async function handleLogin (
 
   const loginListener = new NodeIKernelLoginListener();
   loginListener.onUserLoggedIn = (userid: string) => {
-    void WebUiDataRuntime.handleAlreadyLoggedIn().then(handled => {
+    WebUiDataRuntime.handleAlreadyLoggedIn().then(handled => {
       if (handled) return;
       const tips = `当前账号(${userid})已登录,无法重复登录`;
       logger.logError(tips);
       WebUiDataRuntime.setQQLoginError(tips);
-    });
+    }).catch(error => logger.logError(error));
   };
   loginListener.onQRCodeLoginSucceed = async (loginResult) => {
     if (!WebUiDataRuntime.acceptLoginSuccess()) return;

@@ -145,7 +145,7 @@ test('login-page restart responds successfully before the process exit callback'
   try {
     const port = (server.address() as import('node:net').AddressInfo).port;
     const response = await fetch(`http://127.0.0.1:${port}/restart`, { method: 'POST' });
-    expect((await response.json()).code).toBe(0);
+    expect((await response.json() as { code: number; }).code).toBe(0);
     expect(exit).not.toHaveBeenCalled();
     await new Promise(resolve => setTimeout(resolve, 600));
     expect(exit).toHaveBeenCalledExactlyOnceWith(75);

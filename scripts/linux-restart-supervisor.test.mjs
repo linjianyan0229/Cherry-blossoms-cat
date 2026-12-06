@@ -22,7 +22,8 @@ if (process.env.FIXTURE_MODE === 'children' && round === 1) {
   child.stdout.once('data', () => { fs.writeFileSync(marker + '.child', String(child.pid)); report(); setTimeout(() => process.exit(75), 30); });
 } else {
   report();
-  if (process.env.FIXTURE_MODE === 'hang') { process.on('SIGTERM', () => {}); process.on('SIGINT', () => {}); setInterval(() => {}, 1000); }
+  if (process.env.FIXTURE_MODE === 'signal') process.kill(process.pid, 'SIGKILL');
+  else if (process.env.FIXTURE_MODE === 'hang') { process.on('SIGTERM', () => {}); process.on('SIGINT', () => {}); setInterval(() => {}, 1000); }
   else setTimeout(() => process.exit(process.env.FIXTURE_MODE === 'crash' ? 19 : (round === 1 ? 75 : 0)), 30);
 }
 `;
@@ -92,6 +93,12 @@ test('ordinary failure is returned without a restart loop', options, () => withF
   assert.equal(rows(result).length, 1);
 }));
 
+test('unexpected signal death retains its exit status and does not restart', options, () => withFixture(async ({ launch }) => {
+  const result = await launch('signal').done;
+  assert.equal(result.code, 137, result.stderr);
+  assert.equal(rows(result).length, 1);
+}));
+
 for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130]]) {
   test(`${signal} shuts down a stubborn child without respawning`, options, () => withFixture(async ({ launch }) => {
     const run = launch('hang');
@@ -139,9 +146,10 @@ for (const mode of ['system', 'xvfb']) {
     write(path.join(source, 'resources/app/wrapper.node'), 'fixture');
     write(path.join(source, 'qq'), '#!/usr/bin/env node\n' + fixture.replace(
       "else setTimeout(() => process.exit(process.env.FIXTURE_MODE === 'crash' ? 19 : (round === 1 ? 75 : 0)), 30);",
-      "else if (round === 1) setTimeout(() => process.exit(75), 30); else setInterval(() => {}, 1000);"
+      'else if (round === 1) setTimeout(() => process.exit(75), 30); else setInterval(() => {}, 1000);'
     ), 0o700);
     write(path.join(shell, 'napcat.mjs'), 'throw new Error("not used by fixture");');
+    write(path.join(shell, 'config/napcat.json'), '{}');
     write(path.join(shell, 'native/packet', `MoeHoo.linux.${process.arch}.node`), 'fixture');
     write(path.join(shell, 'native/napi2native', `napi2native.linux.${process.arch}.node`), 'fixture');
     const bin = path.join(directory, 'bin');

@@ -47,7 +47,7 @@ node scripts/check-linux-qq.mjs --metadata /fixtures/official-pcConfig.json \
 4. 分别核对 `packet.json`、`napi2native.json` 和对应 `.node`。偏移必须来自本版本同架构的可复核证据，不沿用其他版本地址；缺偏移时记录未适配。
 5. 在新隔离容器执行版本回归、类型检查、Linux 文件准备/恢复、构建和真实无登录启动。登录和消息验证使用专用测试账号与明确测试对象。记录实际验证范围后更新清单。
 
-新 Linux 启动器在专用工作目录复制完整 QQ，备份原始入口并生成独立版本配置，避免误取桌面 QQ 的 HOME 快更信息。相对入口由 QQ 自身运行时加载；系统 Node 只准备文件。使用与恢复见源码 `packages/napcat-shell-loader/LINUX.md`，或 Shell 构建包中的 `LINUX.md`。
+新 Linux 启动器在专用工作目录复制完整 QQ，备份原始入口并生成独立版本配置，避免误取桌面 QQ 的 HOME 快更信息。相对入口由 QQ 自身运行时加载；系统 Node 负责文件准备和进程重启。使用与恢复见源码 `packages/napcat-shell-loader/LINUX.md`，或 Shell 构建包中的 `LINUX.md`。
 
 ## 3.2.35-54395 x64 原生入口
 
