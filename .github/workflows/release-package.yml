@@ -9,7 +9,7 @@ on:
       version:
         description: 公开发行版本号
         required: true
-        default: 0.0.3
+        default: 0.0.4
         type: string
 
 permissions:
@@ -119,6 +119,7 @@ jobs:
             cp compatibility/evidence/linux-qq-54395-native.json "$package_dir/compatibility/evidence/"
             cp compatibility/evidence/linux-qq-54395-login.json "$package_dir/compatibility/evidence/"
             cp compatibility/evidence/2026-11-29-m02-native-contracts.json "$package_dir/compatibility/evidence/"
+            cp compatibility/evidence/2026-12-06-login-restart.json "$package_dir/compatibility/evidence/"
             while IFS= read -r -d '' license; do
               install -D "$license" "$package_dir/licenses/$license"
             done < <(find packages -type d \( -name node_modules -o -name dist \) -prune -o -type f \( -iname 'LICENSE' -o -iname 'LICENSE.*' -o -iname 'COPYING' \) -print0)
