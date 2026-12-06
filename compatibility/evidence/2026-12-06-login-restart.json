@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-06",
+  "scope": "Linux Shell supervised restart and invalid native login session recovery",
+  "testedSourceCommit": "896359af412ab58d9564d973c69d47b63182db26",
+  "baseBranch": "fix/m05-login-recovery",
+  "dependsOnPR": 16,
+  "environment": {
+    "location": "maintainer-designated remote disposable container",
+    "node": "20.20.2",
+    "pnpm": "9.15.9",
+    "uid": 1000,
+    "capabilitiesDropped": "ALL",
+    "noNewPrivileges": true,
+    "readOnlyRoot": true,
+    "dedicatedInternalTestNetwork": true,
+    "publishedPorts": false,
+    "productionProfileMounted": false
+  },
+  "results": {
+    "loginAndOfflineRecovery": { "passed": 33, "failed": 0 },
+    "linuxMaintenance": { "passed": 17, "failed": 0 },
+    "fullVitest": { "passed": 1043, "failed": 0, "skipped": 4 },
+    "changedCodeLint": "passed",
+    "workspaceTypecheck": "passed",
+    "webuiBuild": "passed",
+    "shellBuild": "passed",
+    "frameworkBuild": "passed"
+  },
+  "coverage": [
+    "HTTP restart response precedes deferred exit",
+    "concurrent manual and automatic restart deduplication",
+    "failed restart retry without reuse of invalid native login service",
+    "late QR/login callbacks cannot revive kicked session",
+    "offline Core overrides stale logged-in runtime flag",
+    "quick/password/captcha/new-device login blocked on invalid session",
+    "temporary offline self-recovery preserved",
+    "replacement process preserves signing key/display and skips automatic login",
+    "normal and signal exit codes, no internal crash restart loop",
+    "old auxiliary process cleanup before replacement",
+    "launcher lock retained across restart in system and simulated xvfb mode"
+  ],
+  "limitations": [
+    "real QQ session, scan, account restriction recovery and native module startup not exercised",
+    "Xvfb launcher tested with a fixture display script, not a real X server",
+    "Framework host restart still requires external management",
+    "Windows batch, two native contract tests and zip-tool dependent test remain skipped",
+    "review deployment was not updated or restarted"
+  ]
+}

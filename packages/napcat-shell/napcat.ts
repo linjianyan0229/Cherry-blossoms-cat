@@ -1,4 +1,5 @@
 import { NCoreInitShell } from './base';
+import { createSingleProcessRestart } from './single-process-restart';
 import { NapCatPathWrapper } from '@/napcat-common/src/path';
 import { LogWrapper } from '@/napcat-core/helper/log';
 import { connectToNamedPipe } from './pipe';
@@ -243,6 +244,7 @@ async function startWorker (passQuickLogin: boolean = true, secretKey?: string, 
     env: {
       ...process.env,
       NAPCAT_WORKER_PROCESS: '1',
+      ...(!passQuickLogin ? { NAPCAT_SKIP_AUTO_LOGIN: '1' } : {}),
       ...(secretKey ? { NAPCAT_WEBUI_JWT_SECRET_KEY: secretKey } : {}),
       ...(preferredPort ? { NAPCAT_WEBUI_PREFERRED_PORT: String(preferredPort) } : {}),
     },
@@ -424,6 +426,7 @@ async function startWorkerProcess (): Promise<void> {
 async function main (): Promise<void> {
   // 单进程模式：直接启动核心
   if (ENV.isMultiProcessDisabled) {
+    WebUiDataRuntime.setRestartProcessCall(createSingleProcessRestart());
     await NCoreInitShell();
     return;
   }
