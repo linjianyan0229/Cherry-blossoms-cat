@@ -20,7 +20,7 @@ const LoginRuntime: LoginRuntimeType = {
   QQDataPath: '',
   OneBotContext: null,
   onQQLoginStatusChange: async (status: boolean) => {
-    LoginRuntime.QQLoginStatus = status;
+    WebUiDataRuntime.setQQLoginStatus(status);
   },
   onWebUiTokenChange: async (_token: string) => {
 
@@ -55,6 +55,16 @@ const LoginRuntime: LoginRuntimeType = {
 
   },
 };
+
+// QQ 的取码回调不带请求 ID；同一时间只允许一个刷新在等待回调。
+let refresh: { promise: Promise<string>; resolve: (url: string) => void; reject: (error: Error) => void; } | undefined;
+let retiredQRCode = '';
+
+function retireQRCode () {
+  if (LoginRuntime.QQQRCodeURL) retiredQRCode = LoginRuntime.QQQRCodeURL;
+  LoginRuntime.QQQRCodeURL = '';
+}
+
 export const WebUiDataRuntime = {
   setWorkingEnv (env: NapCatCoreWorkingEnv): void {
     LoginRuntime.workingEnv = env;
@@ -100,18 +110,66 @@ export const WebUiDataRuntime = {
 
   setQQLoginStatus (status: LoginRuntimeType['QQLoginStatus']): void {
     LoginRuntime.QQLoginStatus = status;
+    if (status) {
+      WebUiDataRuntime.setQQLoginPhase(LoginRuntime.QQLoginPhase === 'ready' ? 'ready' : 'initializing');
+    }
   },
 
   setQQLoginPhase (phase: QQLoginPhase): void {
     LoginRuntime.QQLoginPhase = phase;
+    if (phase === 'ready' || phase === 'initializing' || phase === 'reconnecting' || phase === 'offline') {
+      retireQRCode();
+      refresh?.reject(new Error(phase === 'reconnecting' ? 'QQ_LOGIN_SERVICE_RESTARTING' : '登录状态已变化，已停止刷新二维码'));
+    }
   },
 
   getQQLoginPhase (): QQLoginPhase {
     return LoginRuntime.QQLoginPhase;
   },
 
-  setQQLoginQrcodeURL (url: LoginRuntimeType['QQQRCodeURL']): void {
+  prepareLoginQRCodeOnConnect (): boolean {
+    const phase = LoginRuntime.QQLoginPhase;
+    if (LoginRuntime.QQLoginStatus || LoginRuntime.QQQRCodeURL ||
+      (phase !== 'waiting_qrcode' && phase !== 'generating_qrcode' && phase !== 'offline')) return false;
+    LoginRuntime.QQLoginPhase = 'generating_qrcode';
+    return true;
+  },
+
+  receiveLoginQRCode (url: string): boolean {
+    const phase = LoginRuntime.QQLoginPhase;
+    if (LoginRuntime.QQLoginStatus || (phase !== 'generating_qrcode' && phase !== 'waiting_qrcode') || !url || url === retiredQRCode) return false;
+    if (LoginRuntime.QQQRCodeURL !== url) retireQRCode();
     LoginRuntime.QQQRCodeURL = url;
+    LoginRuntime.QQLoginPhase = 'waiting_qrcode';
+    LoginRuntime.QQLoginError = '';
+    refresh?.resolve(url);
+    return true;
+  },
+
+  markLoginQRCodeScanned (): boolean {
+    if (!LoginRuntime.QQQRCodeURL || LoginRuntime.QQLoginPhase !== 'waiting_qrcode' || LoginRuntime.QQLoginStatus) return false;
+    LoginRuntime.QQLoginPhase = 'qrcode_scanned';
+    return true;
+  },
+
+  expireLoginQRCode (): boolean {
+    if (LoginRuntime.QQLoginStatus || !LoginRuntime.QQQRCodeURL) return false;
+    retireQRCode();
+    LoginRuntime.QQLoginPhase = 'waiting_qrcode';
+    LoginRuntime.QQLoginError = '二维码已过期，请刷新';
+    return true;
+  },
+
+  failLoginQRCode (errType: number, errCode: number): boolean {
+    const phase = LoginRuntime.QQLoginPhase;
+    // 失败回调没有会话 ID；换码期间的回调可能属于旧码，不能取消新请求。
+    if (LoginRuntime.QQLoginStatus || !LoginRuntime.QQQRCodeURL ||
+      (phase !== 'waiting_qrcode' && phase !== 'qrcode_scanned')) return false;
+    const error = `二维码登录失败（错误码 ${errType}/${errCode}），请重新获取二维码后扫码`;
+    LoginRuntime.QQLoginError = error;
+    retireQRCode();
+    LoginRuntime.QQLoginPhase = 'offline';
+    return true;
   },
 
   getQQLoginQrcodeURL (): LoginRuntimeType['QQQRCodeURL'] {
@@ -246,24 +304,37 @@ export const WebUiDataRuntime = {
     return LoginRuntime.onRefreshQRCode;
   },
 
-  refreshQRCode: async function () {
-    const previousQRCodeUrl = LoginRuntime.QQQRCodeURL;
+  async refreshQRCode (): Promise<string> {
+    if (refresh) return refresh.promise;
+    if (LoginRuntime.QQLoginStatus || LoginRuntime.QQLoginPhase === 'qrcode_scanned' || LoginRuntime.QQLoginPhase === 'reconnecting') {
+      throw new Error('当前登录阶段无法刷新二维码');
+    }
+    retireQRCode();
     LoginRuntime.QQLoginError = '';
     LoginRuntime.QQLoginPhase = 'generating_qrcode';
-    await LoginRuntime.onRefreshQRCode();
-
-    const refreshTimeout = 10_000;
-    const deadline = Date.now() + refreshTimeout;
-    while (Date.now() < deadline) {
-      const qrcodeUrl = LoginRuntime.QQQRCodeURL;
-      if (qrcodeUrl && qrcodeUrl !== previousQRCodeUrl) {
-        LoginRuntime.QQLoginPhase = 'waiting_qrcode';
-        return qrcodeUrl;
-      }
-      await new Promise(resolve => setTimeout(resolve, 50));
+    let resolveCode!: (url: string) => void;
+    let rejectCode!: (error: Error) => void;
+    const promise = new Promise<string>((resolve, reject) => { resolveCode = resolve; rejectCode = reject; });
+    const pending = {
+      promise,
+      resolve: (url: string) => { clearTimeout(timer); refresh = undefined; resolveCode(url); },
+      reject: (error: Error) => { clearTimeout(timer); refresh = undefined; rejectCode(error); },
+    };
+    const fail = (cause: unknown) => {
+      if (refresh !== pending) return;
+      const error = cause instanceof Error ? cause : new Error(String(cause));
+      LoginRuntime.QQLoginPhase = 'offline';
+      LoginRuntime.QQLoginError = error.message;
+      pending.reject(error);
+    };
+    const timer = setTimeout(() => fail(new Error('二维码刷新超时：QQ 登录服务未返回新的二维码')), 10_000);
+    refresh = pending;
+    try {
+      // 先登记请求，原生服务可能在调用返回前就同步交付新码。
+      LoginRuntime.onRefreshQRCode().catch(fail);
+    } catch (error) {
+      fail(error);
     }
-
-    LoginRuntime.QQLoginPhase = previousQRCodeUrl ? 'waiting_qrcode' : 'offline';
-    throw new Error('二维码刷新超时：QQ 登录服务未返回新的二维码');
+    return promise;
   },
 };

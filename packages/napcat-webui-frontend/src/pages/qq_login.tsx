@@ -56,6 +56,8 @@ export default function QQLoginPage () {
   const [isRecoveringLoginService, setIsRecoveringLoginService] = useState(false);
   const qrcodeRef = useRef<string>('');
   const qrcodeRequestVersionRef = useRef(0);
+  const pollSequence = useRef(0);
+  const lastAppliedPoll = useRef(0);
   const isRefreshingQRCodeRef = useRef(false);
   const [loginError, setLoginError] = useState<string>('');
   const lastErrorRef = useRef<string>('');
@@ -204,27 +206,28 @@ export default function QQLoginPage () {
 
   const onUpdateQrCode = async () => {
     const requestVersion = qrcodeRequestVersionRef.current;
+    const sequence = ++pollSequence.current;
+    const isCurrent = () => requestVersion === qrcodeRequestVersionRef.current && sequence > lastAppliedPoll.current;
     if (firstLoad.current) setIsLoading(true);
     try {
       const data = await QQManager.checkQQLoginStatusWithQrcode();
-      setLoginPhase(data.loginPhase || (data.isLogin ? 'ready' : 'waiting_qrcode'));
-      if (data.loginPhase === 'reconnecting') {
-        setIsRecoveringLoginService(true);
+      if (!isCurrent()) return;
+      const phase = data.loginPhase || (data.isLogin ? 'ready' : 'waiting_qrcode');
+      if (isRefreshingQRCodeRef.current) {
+        if (phase === 'waiting_qrcode' || phase === 'generating_qrcode') return;
+        // 登录、掉线或扫码先于刷新响应；迟到的刷新不得覆盖该阶段。
+        qrcodeRequestVersionRef.current++;
       }
+      lastAppliedPoll.current = sequence;
+      setLoginPhase(phase);
+      setIsRecoveringLoginService(phase === 'reconnecting');
 
       if (data.isLogin) {
         toast.success('QQ登录成功');
         navigate('/', { replace: true });
       } else {
-        // 刷新二维码是一个需要等待结果的操作。忽略在它开始前发出的
-        // 轮询响应，避免旧 URL 在刷新完成后覆盖刚拿到的新二维码。
-        if (requestVersion === qrcodeRequestVersionRef.current && !isRefreshingQRCodeRef.current) {
-          qrcodeRef.current = data.qrcodeurl;
-          setQrcode(data.qrcodeurl);
-          if (data.qrcodeurl) {
-            setIsRecoveringLoginService(false);
-          }
-        }
+        qrcodeRef.current = data.qrcodeurl;
+        setQrcode(data.qrcodeurl);
         if (data.loginError && data.loginError !== lastErrorRef.current) {
           lastErrorRef.current = data.loginError;
           setLoginError(data.loginError);
@@ -232,7 +235,7 @@ export default function QQLoginPage () {
 
           // 被踢下线时页面会自动进入登录服务恢复流程。它不是可由用户
           // 处理的登录表单错误，也不应弹出对话框遮住恢复状态。
-          const isRecovering = data.loginPhase === 'reconnecting' || isRecoveringLoginService;
+          const isRecovering = phase === 'reconnecting';
           const isQrCodeExpired = friendlyMsg.includes('二维码') && (friendlyMsg.includes('过期') || friendlyMsg.includes('失效'));
 
           if (!isRecovering && (!isQrCodeExpired || activeTab === 'qrcode')) {
@@ -251,7 +254,7 @@ export default function QQLoginPage () {
       const msg = (error as Error).message;
       // Worker 重启时，旧连接被关闭是预期现象。恢复状态持续轮询即可，
       // 不要把 ERR_EMPTY_RESPONSE 作为用户可操作的错误反复弹出。
-      if (!isRecoveringLoginService) {
+      if (isCurrent() && !isRefreshingQRCodeRef.current && !isRecoveringLoginService) {
         toast.error(`获取二维码失败: ${msg}`);
       }
     } finally {
@@ -289,33 +292,41 @@ export default function QQLoginPage () {
     if (isRefreshingQRCodeRef.current) {
       return;
     }
-    qrcodeRequestVersionRef.current += 1;
+    const requestVersion = ++qrcodeRequestVersionRef.current;
+    const previousCode = qrcodeRef.current;
+    qrcodeRef.current = '';
+    setQrcode('');
     isRefreshingQRCodeRef.current = true;
     setIsRefreshingQRCode(true);
     try {
       lastErrorRef.current = '';
       setLoginError('');
       const { qrcodeurl, restarting } = await QQManager.refreshQRCode();
+      if (requestVersion !== qrcodeRequestVersionRef.current) return;
       if (restarting) {
         setIsRecoveringLoginService(true);
         setLoginPhase('reconnecting');
         return;
       }
-      if (!qrcodeurl || qrcodeurl === qrcodeRef.current) {
+      if (!qrcodeurl || qrcodeurl === previousCode) {
         throw new Error('未获取到新的二维码');
       }
       qrcodeRef.current = qrcodeurl;
       setQrcode(qrcodeurl);
+      setLoginPhase('waiting_qrcode');
       toast.success('二维码已刷新');
     } catch (error) {
+      if (requestVersion !== qrcodeRequestVersionRef.current) return;
       const msg = (error as Error).message;
       if (msg.includes('QQ_LOGIN_SERVICE_RESTARTING')) {
         setIsRecoveringLoginService(true);
         setLoginPhase('reconnecting');
         toast('QQ 登录服务正在重启，正在生成新的二维码…', { icon: '⏳' });
       } else if (msg.includes('二维码刷新超时')) {
+        setLoginError('未能取得新的二维码，请稍后重试');
         toast.error('未能取得新的二维码，请稍后重试');
       } else {
+        setLoginError(`刷新二维码失败: ${msg}`);
         toast.error(`刷新二维码失败: ${msg}`);
       }
     } finally {
@@ -342,6 +353,7 @@ export default function QQLoginPage () {
 
   useEffect(() => {
     onUpdateQQList();
+    return () => { qrcodeRequestVersionRef.current++; };
   }, []);
 
   useEffect(() => {
