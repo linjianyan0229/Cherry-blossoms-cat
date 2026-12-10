@@ -8,7 +8,7 @@ const PayloadSchema = Type.Object({
 
 type PayloadType = Static<typeof PayloadSchema>;
 
-const ReturnSchema = Type.Void({ description: '打卡结果' });
+const ReturnSchema = Type.Null({ description: '打卡结果' });
 
 type ReturnType = Static<typeof ReturnSchema>;
 
@@ -24,7 +24,8 @@ class SetGroupSignBase extends GetPacketStatusDepends<PayloadType, ReturnType> {
   override returnExample = null;
 
   async _handle (payload: PayloadType) {
-    return await this.core.apis.PacketApi.pkt.operation.GroupSign(+payload.group_id);
+    await this.core.apis.PacketApi.pkt.operation.GroupSign(+payload.group_id);
+    return null;
   }
 }
 

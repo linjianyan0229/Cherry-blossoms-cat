@@ -86,6 +86,9 @@ const TimeoutConfigSchema = Type.Object({
 }, { default: {} });
 
 export const OneBotConfigSchema = Type.Object({
+  api: Type.Optional(Type.Object({
+    rateLimitInterval: Type.Integer({ minimum: 1, default: 500, description: '限速动作的最小启动间隔（毫秒）' }),
+  }, { default: {} })),
   network: NetworkConfigSchema,
   musicSignUrl: Type.String({ default: '' }),
   enableLocalFile2Url: Type.Boolean({ default: false }),

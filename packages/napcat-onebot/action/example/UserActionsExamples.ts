@@ -25,11 +25,11 @@ export const UserActionsExamples = {
   },
   SendLike: {
     payload: { user_id: '123456789', times: 10 },
-    response: {},
+    response: null,
   },
   SetFriendAddRequest: {
     payload: { flag: 'flag_123', approve: true, remark: '好友' },
-    response: {},
+    response: null,
   },
   SetFriendRemark: {
     payload: { user_id: '123456789', remark: '新备注' },

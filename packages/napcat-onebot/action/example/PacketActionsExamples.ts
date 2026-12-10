@@ -5,18 +5,18 @@ export const PacketActionsExamples = {
   },
   SendPoke: {
     payload: { user_id: '123456789' },
-    response: {},
+    response: null,
   },
   SetGroupTodo: {
     payload: { group_id: '123456', message_id: '123456789' },
-    response: {},
+    response: null,
   },
   CompleteGroupTodo: {
     payload: { group_id: '123456', message_id: '123456789' },
-    response: {},
+    response: null,
   },
   CancelGroupTodo: {
     payload: { group_id: '123456', message_id: '123456789' },
-    response: {},
+    response: null,
   },
 };

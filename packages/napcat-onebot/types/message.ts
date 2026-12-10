@@ -179,7 +179,7 @@ export const OB11MessagePokeSchema = Type.Object({
 export const OB11MessageDiceSchema = Type.Object({
   type: Type.Literal(OB11MessageDataType.dice),
   data: Type.Object({
-    result: Type.Union([Type.Number(), Type.String()], { description: '骰子结果' }),
+    result: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '骰子结果（接收时提供）' })),
   }),
 }, { $id: 'OB11MessageDice', description: '骰子消息段' });
 
@@ -187,7 +187,7 @@ export const OB11MessageDiceSchema = Type.Object({
 export const OB11MessageRPSSchema = Type.Object({
   type: Type.Literal(OB11MessageDataType.rps),
   data: Type.Object({
-    result: Type.Union([Type.Number(), Type.String()], { description: '猜拳结果' }),
+    result: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '猜拳结果（接收时提供）' })),
   }),
 }, { $id: 'OB11MessageRPS', description: '猜拳消息段' });
 
@@ -276,24 +276,29 @@ export const OB11MessageFlashTransferSchema = Type.Object({
 // 但为了与原始类型完全兼容，我们使用 Type.Unknown 来表示递归部分
 
 // 合并转发消息节点
+const NodeDataSchema = Type.Object({
+  id: Type.Optional(Type.String({ description: '转发消息ID' })),
+  user_id: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '发送者QQ号' })),
+  uin: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '发送者QQ号(兼容go-cqhttp)' })),
+  nickname: Type.Optional(Type.String({ description: '发送者昵称' })),
+  name: Type.Optional(Type.String({ description: '发送者昵称(兼容go-cqhttp)' })),
+  // content 使用 Any 以支持循环引用，实际类型是 OB11MessageMixType
+  content: Type.Optional(Type.Any({ description: '消息内容 (OB11MessageMixType)' })),
+  source: Type.Optional(Type.String({ description: '消息来源' })),
+  news: Type.Optional(Type.Array(Type.Object({
+    text: Type.String({ description: '新闻文本' }),
+  }))),
+  summary: Type.Optional(Type.String({ description: '摘要' })),
+  prompt: Type.Optional(Type.String({ description: '提示' })),
+  time: Type.Optional(Type.String({ description: '时间' })),
+});
+
 export const OB11MessageNodeSchema = Type.Object({
   type: Type.Literal(OB11MessageDataType.node),
-  data: Type.Object({
-    id: Type.Optional(Type.String({ description: '转发消息ID' })),
-    user_id: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '发送者QQ号' })),
-    uin: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '发送者QQ号(兼容go-cqhttp)' })),
-    nickname: Type.String({ description: '发送者昵称' }),
-    name: Type.Optional(Type.String({ description: '发送者昵称(兼容go-cqhttp)' })),
-    // content 使用 Any 以支持循环引用，实际类型是 OB11MessageMixType
-    content: Type.Any({ description: '消息内容 (OB11MessageMixType)' }),
-    source: Type.Optional(Type.String({ description: '消息来源' })),
-    news: Type.Optional(Type.Array(Type.Object({
-      text: Type.String({ description: '新闻文本' }),
-    }))),
-    summary: Type.Optional(Type.String({ description: '摘要' })),
-    prompt: Type.Optional(Type.String({ description: '提示' })),
-    time: Type.Optional(Type.String({ description: '时间' })),
-  }),
+  data: Type.Union([
+    Type.Object({ ...NodeDataSchema.properties, id: Type.String({ minLength: 1, description: '引用的消息ID' }) }),
+    Type.Object({ ...NodeDataSchema.properties, content: Type.Any({ description: '自定义节点消息内容 (OB11MessageMixType)' }) }),
+  ]),
 }, { $id: 'OB11MessageNode', description: '合并转发消息节点' });
 
 // 合并转发消息段
@@ -348,8 +353,8 @@ export const OB11MessageMixTypeSchema = Type.Union([
 // 发送消息请求
 export const OB11PostSendMsgSchema = Type.Object({
   message_type: Type.Optional(Type.Union([Type.Literal('private'), Type.Literal('group')], { description: '消息类型' })),
-  user_id: Type.Optional(Type.String({ description: '用户QQ号' })),
-  group_id: Type.Optional(Type.String({ description: '群号' })),
+  user_id: Type.Optional(Type.Union([Type.String({ pattern: '^[1-9][0-9]*$' }), Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })], { description: '用户QQ号' })),
+  group_id: Type.Optional(Type.Union([Type.String({ pattern: '^[1-9][0-9]*$' }), Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })], { description: '群号' })),
   message: OB11MessageMixTypeSchema,
   messages: Type.Optional(OB11MessageMixTypeSchema),
   auto_escape: Type.Optional(Type.Union([Type.Boolean(), Type.String()], { description: '是否作为纯文本发送' })),
@@ -391,9 +396,15 @@ export const OB11MessageSchema = Type.Object({
   user_id: Type.Union([Type.Number(), Type.String()], { description: '发送者QQ号' }),
   group_id: Type.Optional(Type.Union([Type.Number(), Type.String()], { description: '群号' })),
   group_name: Type.Optional(Type.String({ description: '群名称' })),
+  anonymous: Type.Optional(Type.Union([Type.Null(), Type.Object({
+    id: Type.Number(),
+    name: Type.String(),
+    flag: Type.String(),
+  })], { description: '匿名发送者；普通群消息为 null，私聊省略' })),
   message_type: Type.Union([Type.Literal('private'), Type.Literal('group')], { description: '消息类型' }),
   sub_type: Type.Optional(Type.Union([
     Type.Literal('friend'),
+    Type.Literal('other'),
     Type.Literal('group'),
     Type.Literal('normal'),
   ], { description: '消息子类型' })),

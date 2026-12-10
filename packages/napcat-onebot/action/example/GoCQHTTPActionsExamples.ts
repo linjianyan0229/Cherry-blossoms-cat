@@ -1,15 +1,15 @@
 export const GoCQHTTPActionsExamples = {
   GetStrangerInfo: {
     payload: { user_id: '123456789' },
-    response: { user_id: 123456789, nickname: '昵称', sex: 'unknown' },
+    response: { user_id: 123456789, uid: 'u_example', nickname: '昵称', sex: 'unknown', age: 0, qid: '', qqLevel: 1, long_nick: '', reg_time: 0, is_vip: false, is_years_vip: false, vip_level: 0, remark: '', status: 0, login_days: 0 },
   },
   GetGroupHonorInfo: {
     payload: { group_id: '123456', type: 'all' },
-    response: { group_id: 123456, current_talkative: {}, talkative_list: [] },
+    response: { group_id: 123456, current_talkative: {}, talkative_list: [], performer_list: [], legend_list: [], emotion_list: [], strong_newbie_list: [] },
   },
   GetForwardMsg: {
     payload: { message_id: '123456' },
-    response: { messages: [] },
+    response: { messages: [], message: [] },
   },
   SendForwardMsg: {
     payload: { group_id: '123456', messages: [] },
@@ -17,7 +17,7 @@ export const GoCQHTTPActionsExamples = {
   },
   GetGroupAtAllRemain: {
     payload: { group_id: '123456' },
-    response: { can_at_all: true, remain_at_all_count_for_group: 10, remain_at_all_count_for_self: 10 },
+    response: { can_at_all: true, remain_at_all_count_for_group: 10, remain_at_all_count_for_uin: 10 },
   },
   CreateGroupFileFolder: {
     payload: { group_id: '123456', name: '测试目录' },
@@ -69,19 +69,19 @@ export const GoCQHTTPActionsExamples = {
   },
   GoCQHTTPGetModelShow: {
     payload: { model: 'iPhone 13' },
-    response: { variants: [] },
+    response: [],
   },
   GoCQHTTPSetModelShow: {
     payload: { model: 'iPhone 13', model_show: 'iPhone 13' },
-    response: {},
+    response: null,
   },
   QuickAction: {
-    payload: { context: {}, operation: {} },
-    response: {},
+    payload: { context: { time: 1710000000, self_id: 123456, post_type: 'message', user_id: '123456789', message_type: 'private' }, operation: {} },
+    response: null,
   },
   SendGroupNotice: {
     payload: { group_id: '123456', content: '公告内容', image: 'base64://...' },
-    response: {},
+    response: null,
   },
   SetGroupPortrait: {
     payload: { group_id: '123456', file: 'base64://...' },

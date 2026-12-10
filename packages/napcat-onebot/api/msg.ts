@@ -304,58 +304,61 @@ export class OneBotMsgApi {
 
       // 获取消息的通用方法组
       const tryFetchMethods = async (msgSeq: string, senderUid?: string, msgTime?: string, msgRandom?: string): Promise<RawMessage | undefined> => {
-        try {
-          // 方法1：通过序号和时间筛选
-          if (senderUid && msgTime) {
-            const replyMsgList = (await this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2(
-              peer, msgSeq, msgTime, [senderUid]
-            )).msgList;
-
-            const replyMsg = replyMsgList.find(msg =>
-              (msgRandom && msg.msgRandom === msgRandom) || msg.msgSeq === msgSeq
-            );
-
-            if (replyMsg) return replyMsg;
-            if (quick_reply) {
-              this.core.context.logger.logWarn(`快速回复，跳过方法1查询，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
-              return undefined;
-            }
-            this.core.context.logger.logWarn(`方法1查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+        const query = async (fetch: () => Promise<{ msgList: RawMessage[] }>) => {
+          try {
+            return (await fetch()).msgList;
+          } catch (error) {
+            this.core.context.logger.logError('查询回复消息出错，继续尝试可用的查询方式', error);
+            return [];
           }
-
-          // 方法2：直接通过序号获取
-          const replyMsgList = (await this.core.apis.MsgApi.getMsgsBySeqAndCount(
-            peer, msgSeq, 1, true, true
-          )).msgList;
+        };
+          // 方法1：通过序号和时间筛选
+        if (senderUid && msgTime) {
+          const replyMsgList = await query(() => this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV2(
+            peer, msgSeq, msgTime, [senderUid]
+          ));
 
           const replyMsg = replyMsgList.find(msg =>
-            (msgRandom && msg.msgRandom === msgRandom) || msg.msgSeq === msgSeq
+            (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
+          );
+
+          if (replyMsg) return replyMsg;
+          if (quick_reply) {
+            this.core.context.logger.logWarn(`快速回复，跳过方法1查询，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+            return undefined;
+          }
+          this.core.context.logger.logWarn(`方法1查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+        }
+
+        // 方法2：直接通过序号获取
+        const replyMsgList = await query(() => this.core.apis.MsgApi.getMsgsBySeqAndCount(
+          peer, msgSeq, 1, true, true
+        ));
+
+        const replyMsg = replyMsgList.find(msg =>
+          (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
+        );
+
+        if (replyMsg) return replyMsg;
+
+        this.core.context.logger.logWarn(`方法2查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
+
+        // 方法3：另一种筛选方式
+        if (senderUid) {
+          const replyMsgList = await query(() => this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3(
+            peer, msgSeq, [senderUid]
+          ));
+
+          const replyMsg = replyMsgList.find(msg =>
+            (msgRandom && msgRandom !== '0' && msg.msgRandom === msgRandom) || (msgSeq !== '0' && msg.msgSeq === msgSeq)
           );
 
           if (replyMsg) return replyMsg;
 
-          this.core.context.logger.logWarn(`方法2查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
-
-          // 方法3：另一种筛选方式
-          if (senderUid) {
-            const replyMsgList = (await this.core.apis.MsgApi.queryMsgsWithFilterExWithSeqV3(
-              peer, msgSeq, [senderUid]
-            )).msgList;
-
-            const replyMsg = replyMsgList.find(msg =>
-              (msgRandom && msg.msgRandom === msgRandom) || msg.msgSeq === msgSeq
-            );
-
-            if (replyMsg) return replyMsg;
-
-            this.core.context.logger.logWarn(`方法3查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
-          }
-
-          return undefined;
-        } catch (error) {
-          this.core.context.logger.logError('查询回复消息出错', error);
-          return undefined;
+          this.core.context.logger.logWarn(`方法3查询失败，序号: ${msgSeq}, 消息数: ${replyMsgList.length}`);
         }
+
+        return undefined;
       };
 
       // 有记录情况下，使用完整信息查询
@@ -673,7 +676,7 @@ export class OneBotMsgApi {
         const msgList = (await this.core.apis.MsgApi.getMsgsBySeqAndCount(
           context.peer, seq.toString(), 1, true, true
         )).msgList;
-        replyMsg = msgList[0];
+        replyMsg = msgList.find(msg => msg.msgSeq === seq.toString());
         replyMsgPeer = context.peer;
       } else if (id) {
         // 降级使用 id
@@ -1131,17 +1134,18 @@ export class OneBotMsgApi {
 
     const validSegments = await this.parseMessageSegments(msg, parseMultMsg, disableGetUrl, quick_reply);
     resMsg.message = validSegments;
-    resMsg.raw_message = validSegments.map(msg => encodeCQCode(msg)).join('').trim();
+    resMsg.raw_message = validSegments.map(msg => encodeCQCode(msg)).join('');
 
     const stringMsg = await this.convertArrayToStringMessage(resMsg);
     return { stringMsg, arrayMsg: resMsg };
   }
 
   private initializeMessage (msg: RawMessage): OB11Message {
+    const time = Number(msg.msgTime);
     return {
       self_id: parseInt(this.core.selfInfo.uin),
       user_id: parseInt(msg.senderUin),
-      time: parseInt(msg.msgTime) || Date.now(),
+      time: Number.isSafeInteger(time) && time > 0 ? time : Math.floor(Date.now() / 1000),
       message_id: msg.id!,
       message_seq: msg.id!,
       real_id: msg.id!,
@@ -1163,6 +1167,7 @@ export class OneBotMsgApi {
 
   private async handleGroupMessage (resMsg: OB11Message, msg: RawMessage) {
     resMsg.sub_type = 'normal';
+    resMsg.anonymous = null;
     resMsg.group_id = parseInt(msg.peerUin);
     resMsg.group_name = msg.peerName;
     // getGroupMember 找不到成员时内部已经刷新过一次缓存，这里不用再查第二遍
@@ -1174,33 +1179,37 @@ export class OneBotMsgApi {
   }
 
   private async handlePrivateMessage (resMsg: OB11Message, msg: RawMessage) {
-    resMsg.sub_type = 'friend';
-    if (await this.core.apis.FriendApi.isBuddy(msg.senderUid)) {
-      const nickname = (await this.core.apis.UserApi.getCoreAndBaseInfo([msg.senderUid])).get(msg.senderUid)?.coreInfo.nick;
-      if (nickname) {
-        resMsg.sender.nickname = nickname;
-        return;
+    resMsg.sub_type = 'other';
+    try {
+      if (await this.core.apis.FriendApi.isBuddy(msg.senderUid)) {
+        resMsg.sub_type = 'friend';
+        const nickname = (await this.core.apis.UserApi.getCoreAndBaseInfo([msg.senderUid])).get(msg.senderUid)?.coreInfo.nick;
+        if (nickname) {
+          resMsg.sender.nickname = nickname;
+          return;
+        }
       }
+      const nickname = (await this.core.apis.UserApi.getUserDetailInfo(msg.senderUid)).nick;
+      if (nickname) resMsg.sender.nickname = nickname;
+    } catch (error) {
+      this.core.context.logger.logWarn('补充私聊发送者资料失败，保留原消息', error);
     }
-    resMsg.sender.nickname = (await this.core.apis.UserApi.getUserDetailInfo(msg.senderUid)).nick;
   }
 
   private async handleTempGroupMessage (resMsg: OB11Message, msg: RawMessage) {
     resMsg.sub_type = 'group';
-    const ret = await this.core.apis.MsgApi.getTempChatInfo(ChatType.KCHATTYPETEMPC2CFROMGROUP, msg.senderUid);
-    if (ret.result === 0) {
+    resMsg.temp_source = 0;
+    try {
+      const ret = await this.core.apis.MsgApi.getTempChatInfo(ChatType.KCHATTYPETEMPC2CFROMGROUP, msg.senderUid);
       // 临时会话的 peerUin 是对方 QQ 号，成员要去来源群里找；uid 一般不空，优先用 uid 查
-      const groupCode = ret.tmpChatInfo!.groupCode;
-      const member = groupCode
-        ? await this.core.apis.GroupApi.getGroupMember(groupCode, msg.senderUid || msg.senderUin)
-        : undefined;
-      resMsg.group_id = parseInt(groupCode);
-      resMsg.sender.nickname = member?.nick ?? member?.cardName ?? '临时会话';
-      resMsg.temp_source = 0;
-    } else {
-      resMsg.group_id = 284840486;
-      resMsg.temp_source = 0;
-      resMsg.sender.nickname = '临时会话';
+      const groupCode = ret.result === 0 ? ret.tmpChatInfo?.groupCode : undefined;
+      if (groupCode && /^[1-9][0-9]*$/.test(groupCode)) {
+        resMsg.group_id = parseInt(groupCode);
+        const member = await this.core.apis.GroupApi.getGroupMember(groupCode, msg.senderUid || msg.senderUin);
+        resMsg.sender.nickname = member?.nick || member?.cardName || resMsg.sender.nickname;
+      }
+    } catch (error) {
+      this.core.context.logger.logWarn('补充临时会话来源失败，保留原消息', error);
     }
   }
 

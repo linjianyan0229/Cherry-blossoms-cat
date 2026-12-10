@@ -135,7 +135,7 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
     this.heartbeatIntervalId = setInterval(() => {
       this.wsClientWithEvent.forEach((wsClient) => {
         if (wsClient.readyState === WebSocket.OPEN) {
-          wsClient.send(JSON.stringify(new OB11HeartbeatEvent(this.core, this.config.heartInterval, this.core.selfInfo.online ?? true, true)));
+          wsClient.send(JSON.stringify(new OB11HeartbeatEvent(this.core, this.config.heartInterval)));
         }
       });
     }, this.config.heartInterval);
@@ -178,7 +178,9 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
     let echo;
     try {
       receiveData = json5.parse(message.toString());
+      if (!receiveData || typeof receiveData !== 'object' || Array.isArray(receiveData)) throw new Error('Expected an action object');
       echo = receiveData.echo;
+      if (typeof receiveData.action !== 'string' || (receiveData.params !== undefined && (!receiveData.params || typeof receiveData.params !== 'object' || Array.isArray(receiveData.params)))) throw new Error('Invalid action or params');
       // this.logger.logDebug('收到正向Websocket消息', receiveData);
     } catch {
       await this.checkStateAndReply<unknown>(OB11Response.error('json解析失败,请检查数据格式', 1400, echo), wsClient);
@@ -192,9 +194,9 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
       await this.checkStateAndReply<unknown>(OB11Response.error('不支持的API ' + receiveData.action, 1404, echo), wsClient);
       return;
     }
-    const retdata = await action.websocketHandle(receiveData.params, echo ?? '', this.name, this.config, {
+    const retdata = await action.websocketHandle(receiveData.params, echo, this.name, this.config, {
       send: async (data: object) => {
-        await this.checkStateAndReply<unknown>({ ...OB11Response.ok(data, echo ?? '', true) }, wsClient);
+        await this.checkStateAndReply<unknown>({ ...OB11Response.ok(data, echo, true) }, wsClient);
       },
     });
     await this.checkStateAndReply<unknown>({ ...retdata }, wsClient);
