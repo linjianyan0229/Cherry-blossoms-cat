@@ -30,7 +30,7 @@ export class OB11WebSocketClientAdapter extends IOB11NetworkAdapter<WebsocketCli
     if (this.config.heartInterval > 0) {
       this.heartbeatRef = setInterval(() => {
         if (this.connection && this.connection.readyState === WebSocket.OPEN) {
-          this.connection.send(JSON.stringify(new OB11HeartbeatEvent(this.core, this.config.heartInterval, this.core.selfInfo.online ?? true, true)));
+          this.connection.send(JSON.stringify(new OB11HeartbeatEvent(this.core, this.config.heartInterval)));
         }
       }, this.config.heartInterval);
     }
@@ -140,7 +140,9 @@ export class OB11WebSocketClientAdapter extends IOB11NetworkAdapter<WebsocketCli
 
     try {
       receiveData = json5.parse(message.toString());
+      if (!receiveData || typeof receiveData !== 'object' || Array.isArray(receiveData)) throw new Error('Expected an action object');
       echo = receiveData.echo;
+      if (typeof receiveData.action !== 'string' || (receiveData.params !== undefined && (!receiveData.params || typeof receiveData.params !== 'object' || Array.isArray(receiveData.params)))) throw new Error('Invalid action or params');
       this.logger.logDebug('[OneBot] [WebSocket Client] 收到正向Websocket消息', receiveData);
     } catch {
       await this.checkStateAndReply<unknown>(OB11Response.error('json解析失败,请检查数据格式', 1400, echo));
@@ -154,9 +156,9 @@ export class OB11WebSocketClientAdapter extends IOB11NetworkAdapter<WebsocketCli
       await this.checkStateAndReply<unknown>(OB11Response.error('不支持的Api ' + receiveData.action, 1404, echo));
       return;
     }
-    const retdata = await action.websocketHandle(receiveData.params, echo ?? '', this.name, this.config, {
+    const retdata = await action.websocketHandle(receiveData.params, echo, this.name, this.config, {
       send: async (data: object) => {
-        await this.checkStateAndReply<unknown>({ ...OB11Response.ok(data, echo ?? '', true) });
+        await this.checkStateAndReply<unknown>({ ...OB11Response.ok(data, echo, true) });
       },
     });
     await this.checkStateAndReply<unknown>({ ...retdata });
@@ -192,7 +194,7 @@ export class OB11WebSocketClientAdapter extends IOB11NetworkAdapter<WebsocketCli
       if (newConfig.heartInterval > 0 && this.isEnable) {
         this.heartbeatRef = setInterval(() => {
           if (this.connection && this.connection.readyState === WebSocket.OPEN) {
-            this.connection.send(JSON.stringify(new OB11HeartbeatEvent(this.core, newConfig.heartInterval, this.core.selfInfo.online ?? true, true)));
+            this.connection.send(JSON.stringify(new OB11HeartbeatEvent(this.core, newConfig.heartInterval)));
           }
         }, newConfig.heartInterval);
       }

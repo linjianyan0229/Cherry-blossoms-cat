@@ -5,7 +5,7 @@ import { Type } from '@sinclair/typebox';
 export class BotExit extends OneBotAction<void, void> {
   override actionName = ActionName.Exit;
   override payloadSchema = Type.Object({});
-  override returnSchema = Type.Object({});
+  override returnSchema = Type.Null();
   override actionSummary = '退出登录';
   override actionTags = ['系统扩展'];
   override payloadExample = {};

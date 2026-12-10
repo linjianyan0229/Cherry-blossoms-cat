@@ -10,19 +10,20 @@ import { decodeCQCode } from '@/napcat-onebot/helper/cqcode';
 import { MessageUnique } from 'napcat-common/src/message-unique';
 import { ChatType, ElementType, NapCatCore, Peer, RawMessage, SendArkElement, SendMessageElement } from 'napcat-core';
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
+import { QQIdSchema, checkIntegerInputs } from '../contract';
 import { ForwardMsgBuilder } from '@/napcat-core/helper/forward-msg-builder';
 import { stringifyWithBigInt } from 'napcat-common/src/helper';
 import { PacketMsg } from 'napcat-core/packet/message/message';
 import { rawMsgWithSendMsg } from 'napcat-core/packet/message/converter';
-import { Static, Type } from '@sinclair/typebox';
+import { Static, Type, type TSchema } from '@sinclair/typebox';
 import { MsgActionsExamples } from '@/napcat-onebot/action/msg/examples';
 import { OB11MessageMixTypeSchema } from '@/napcat-onebot/types/message';
 import { UploadForwardMsgParams } from '@/napcat-core/packet/transformer/message/UploadForwardMsgV2';
 
 export const SendMsgPayloadSchema = Type.Object({
   message_type: Type.Optional(Type.Union([Type.Literal('private'), Type.Literal('group')], { description: '消息类型 (private/group)' })),
-  user_id: Type.Optional(Type.String({ description: '用户QQ' })),
-  group_id: Type.Optional(Type.String({ description: '群号' })),
+  user_id: Type.Optional(QQIdSchema),
+  group_id: Type.Optional(QQIdSchema),
   message: OB11MessageMixTypeSchema,
   auto_escape: Type.Optional(Type.Union([Type.Boolean(), Type.String()], { description: '是否作为纯文本发送' })),
   // 以下为扩展字段
@@ -129,12 +130,19 @@ function isNode (msg: OB11MessageData): msg is OB11MessageNode {
 }
 
 export class SendMsgBase extends OneBotAction<SendMsgPayload, ReturnDataType> {
-  override payloadSchema = SendMsgPayloadSchema;
+  override payloadSchema: TSchema = SendMsgPayloadSchema;
   override returnSchema = SendMsgReturnSchema;
   override actionTags = ['消息接口'];
 
   protected override async check (payload: SendMsgPayload): Promise<BaseCheckResult> {
-    const messages = normalize(payload.message);
+    const inputError = checkIntegerInputs(SendMsgPayloadSchema, payload);
+    if (inputError) return { valid: false, message: inputError };
+    if (!payload || (typeof payload.message !== 'string' && (typeof payload.message !== 'object' || payload.message === null))) {
+      return { valid: false, message: 'message 必须为字符串、消息段或消息段数组' };
+    }
+    const checked = await super.check(payload);
+    if (!checked.valid) return checked;
+    const messages = normalize(payload.message, payload.auto_escape === true || payload.auto_escape === 'true');
     const nodeElementLength = getSpecialMsgNum(messages, OB11MessageDataType.node);
     if (nodeElementLength > 0 && nodeElementLength !== messages.length) {
       return {
@@ -228,44 +236,55 @@ export class SendMsgBase extends OneBotAction<SendMsgPayload, ReturnDataType> {
       }
       if (!node.data.id) {
         const OB11Data = normalize(node.type === OB11MessageDataType.node ? node.data.content : node);
-        let sendElements: SendMessageElement[];
-
-        const subNodeMessages = OB11Data.filter(isNode);
-        if (subNodeMessages.length > 0) {
-          const uploadReturnData = await this.uploadForwardedNodesPacket(msgPeer, subNodeMessages, node.data.source, node.data.news, node.data.summary, node.data.prompt, {
-            user_id: (node.data.user_id ?? node.data.uin)?.toString() ?? parentMeta?.user_id ?? this.core.selfInfo.uin,
-            nickname: (node.data.nickname || node.data.name) ?? parentMeta?.nickname ?? 'QQ用户',
-          }, dp + 1);
-          sendElements = uploadReturnData?.finallySendElements ? [uploadReturnData.finallySendElements] : [];
-          delFiles.push(...(uploadReturnData?.deleteAfterSentFiles || []));
-          if (uploadReturnData?.uuid) {
-            innerMsg.push({ uuid: uploadReturnData.uuid, packetMsg: uploadReturnData.packetMsg });
-            uploadReturnData.innerPacketMsg?.forEach(m => {
-              innerMsg.push(m);
-            });
+        const sendElementGroups: SendMessageElement[][] = [];
+        for (let offset = 0; offset < OB11Data.length;) {
+          const nodeRun = isNode(OB11Data[offset]!);
+          let end = offset + 1;
+          while (end < OB11Data.length && isNode(OB11Data[end]!) === nodeRun) end++;
+          const content = OB11Data.slice(offset, end);
+          offset = end;
+          if (nodeRun) {
+            const uploadReturnData = await this.uploadForwardedNodesPacket(msgPeer, content.filter(isNode), node.data.source, node.data.news, node.data.summary, node.data.prompt, {
+              user_id: (node.data.user_id ?? node.data.uin)?.toString() ?? parentMeta?.user_id ?? this.core.selfInfo.uin,
+              nickname: (node.data.nickname || node.data.name) ?? parentMeta?.nickname ?? 'QQ用户',
+            }, dp + 1);
+            if (!uploadReturnData?.finallySendElements) throw new Error('嵌套转发消息生成失败');
+            sendElementGroups.push([uploadReturnData.finallySendElements]);
+            delFiles.push(...(uploadReturnData.deleteAfterSentFiles || []));
+            if (uploadReturnData.uuid) {
+              innerMsg.push({ uuid: uploadReturnData.uuid, packetMsg: uploadReturnData.packetMsg });
+              uploadReturnData.innerPacketMsg?.forEach(m => {
+                innerMsg.push(m);
+              });
+            }
+          } else {
+            const sendElementsCreateReturn = await this.obContext.apis.MsgApi.createSendElements(
+              content,
+              msgPeer,
+              [],
+              { usePacketVideoMetadata: true }
+            );
+            if (sendElementsCreateReturn.sendElements.length) sendElementGroups.push(sendElementsCreateReturn.sendElements);
+            delFiles.push(...sendElementsCreateReturn.deleteAfterSentFiles);
           }
-        } else {
-          const sendElementsCreateReturn = await this.obContext.apis.MsgApi.createSendElements(
-            OB11Data,
-            msgPeer,
-            [],
-            { usePacketVideoMetadata: true }
-          );
-          sendElements = sendElementsCreateReturn.sendElements;
-          delFiles.push(...sendElementsCreateReturn.deleteAfterSentFiles);
         }
 
-        const packetMsgElements: rawMsgWithSendMsg = {
+        const packetMsgMeta = {
           senderUin: Number((node.data.user_id ?? node.data.uin) ?? parentMeta?.user_id) || +this.core.selfInfo.uin,
           senderName: (node.data.nickname || node.data.name) ?? parentMeta?.nickname ?? 'QQ用户',
           groupId: msgPeer.chatType === ChatType.KCHATTYPEGROUP ? +msgPeer.peerUid : 0,
           time: Number(node.data.time) || Date.now(),
-          msg: sendElements,
         };
-        this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 开始转换 ${stringifyWithBigInt(packetMsgElements)}`);
-        const transformedMsg = this.core.apis.PacketApi.pkt.msgConverter.rawMsgWithSendMsgToPacketMsg(packetMsgElements);
-        this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 转换为 ${stringifyWithBigInt(transformedMsg)}`);
-        packetMsg.push(transformedMsg);
+        // QQ restores a nested forward card as an exclusive message. Keep text/media
+        // runs in separate records so the native reader preserves their order.
+        if (!sendElementGroups.length) sendElementGroups.push([]);
+        for (const sendElements of sendElementGroups) {
+          const packetMsgElements: rawMsgWithSendMsg = { ...packetMsgMeta, msg: sendElements };
+          this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 开始转换 ${stringifyWithBigInt(packetMsgElements)}`);
+          const transformedMsg = this.core.apis.PacketApi.pkt.msgConverter.rawMsgWithSendMsgToPacketMsg(packetMsgElements);
+          this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 转换为 ${stringifyWithBigInt(transformedMsg)}`);
+          packetMsg.push(transformedMsg);
+        }
       } else if (node.data.id) {
         const id = node.data.id;
         const nodeMsg = MessageUnique.getMsgIdAndPeerByShortId(+id) || MessageUnique.getPeerByMsgId(id);

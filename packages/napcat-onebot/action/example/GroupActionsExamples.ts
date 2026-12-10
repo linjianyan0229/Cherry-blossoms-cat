@@ -26,19 +26,19 @@ export const GroupActionsExamples = {
   },
   GetGroupDetailInfo: {
     payload: { group_id: '123456' },
-    response: { group_id: 123456, group_name: '测试群', member_count: 100, max_member_count: 500 },
+    response: { group_id: 123456, group_name: '测试群', group_all_shut: 0, group_remark: '', member_count: 100, max_member_count: 500 },
   },
   GetGroupEssence: {
     payload: { group_id: '123456' },
-    response: [{ message_id: 123456, sender_id: 123456, sender_nick: '昵称', operator_id: 123456, operator_nick: '昵称', operator_time: 1710000000, content: '精华内容' }],
+    response: [{ message_id: 123456, msg_seq: 12, msg_random: 34, sender_id: 123456, sender_nick: '昵称', operator_id: 123456, operator_nick: '昵称', operator_time: 1710000000, content: [{ type: 'text', data: { text: '精华内容' } }] }],
   },
   GetGroupInfo: {
     payload: { group_id: '123456' },
-    response: { group_id: 123456, group_name: '测试群', member_count: 100, max_member_count: 500 },
+    response: { group_id: 123456, group_name: '测试群', group_all_shut: 0, group_remark: '', member_count: 100, max_member_count: 500 },
   },
   GetGroupList: {
     payload: {},
-    response: [{ group_id: 123456, group_name: '测试群', member_count: 100, max_member_count: 500 }],
+    response: [{ group_id: 123456, group_name: '测试群', group_all_shut: 0, group_remark: '', member_count: 100, max_member_count: 500 }],
   },
   GetGroupMemberInfo: {
     payload: { group_id: '123456', user_id: '123456789' },
@@ -50,7 +50,7 @@ export const GroupActionsExamples = {
   },
   GetGroupNotice: {
     payload: { group_id: '123456' },
-    response: [{ notice_id: 'notice_123', sender_id: 123456, publish_time: 1710000000, message: { text: '公告内容', image: [] } }],
+    response: [{ notice_id: 'notice_123', sender_id: 123456, publish_time: 1710000000, message: { text: '公告内容', image: [], images: [] } }],
   },
   SendGroupMsg: {
     payload: { group_id: '123456', message: 'hello' },

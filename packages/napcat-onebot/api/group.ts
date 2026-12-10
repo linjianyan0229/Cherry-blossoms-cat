@@ -7,6 +7,7 @@ import {
   MessageElement,
   NapCatCore,
   NTGrayTipElementSubTypeV2,
+  NTMsgType,
   RawMessage,
   TipGroupElement,
   TipGroupElementType,
@@ -263,26 +264,61 @@ export class OneBotGroupApi {
 
   async parseEssenceMsg (msg: RawMessage, jsonStr: string) {
     const json = JSON.parse(jsonStr);
-    const searchParams = new URL(json.items[0].jp).searchParams;
-    const msgSeq = searchParams.get('msgSeq')!;
-    const Group = searchParams.get('groupCode');
-    if (!Group) return undefined;
+    let msgSeq: string | null = null;
+    let Group: string | null = null;
+    for (const item of json.items ?? []) {
+      if (typeof item?.jp !== 'string') continue;
+      try {
+        const searchParams = new URL(item.jp).searchParams;
+        const group = searchParams.get('groupCode') ?? searchParams.get('gc');
+        const sequence = searchParams.get('msgSeq') ?? searchParams.get('seq');
+        if (group === msg.peerUid && sequence && /^[1-9][0-9]*$/.test(sequence)) {
+          Group = group;
+          msgSeq = sequence;
+          break;
+        }
+      } catch { /* Ignore items without a usable essence link. */ }
+    }
+    if (!Group || !msgSeq || Group !== msg.peerUid) return undefined;
     // const businessId = searchParams.get('businessid');
     const Peer = {
       guildId: '',
       chatType: ChatType.KCHATTYPEGROUP,
       peerUid: Group,
     };
-    const msgData = await this.core.apis.MsgApi.getMsgsBySeqAndCount(Peer, msgSeq.toString(), 1, true, true);
-    const msgList = (await this.core.apis.WebApi.getGroupEssenceMsgAll(Group)).flatMap((e) => e.data.msg_list);
-    const realMsg = msgList.find((e) => e.msg_seq.toString() === msgSeq);
-    if (msgData.msgList[0]) {
+    let target: RawMessage | undefined;
+    // The count query can return the essence gray tip with the original sequence.
+    const queries = [
+      () => this.core.apis.MsgApi.queryFirstMsgBySeq(Peer, msgSeq!),
+      () => this.core.apis.MsgApi.getMsgsBySeqAndCount(Peer, msgSeq!, 1, true, true),
+    ];
+    for (const query of queries) {
+      try {
+        const data = await query();
+        target = data.msgList.find(item => String(item.msgSeq) === msgSeq && item.msgType !== NTMsgType.KMSGTYPEGRAYTIPS);
+        if (target) break;
+      } catch (error) {
+        this.core.context.logger.logDebug('查询精华原消息失败', error);
+      }
+    }
+    if (target) {
+      const sender = Number(target.senderUin && target.senderUin !== '0'
+        ? target.senderUin
+        : await this.core.apis.UserApi.getUinByUidV2(target.senderUid));
+      if (!Number.isSafeInteger(sender) || sender <= 0) return undefined;
+      let operator = '0';
+      try {
+        const msgList = (await this.core.apis.WebApi.getGroupEssenceMsgAll(Group)).flatMap(page => page?.data?.msg_list ?? []);
+        operator = msgList.find(item => item && String(item.msg_seq) === msgSeq)?.add_digest_uin ?? '0';
+      } catch (error) {
+        this.core.context.logger.logDebug('查询精华操作者失败', error);
+      }
       return new OB11GroupEssenceEvent(
         this.core,
         parseInt(msg.peerUid),
-        MessageUnique.getShortIdByMsgId(msgData.msgList[0].msgId)!,
-        parseInt(msgData.msgList[0].senderUin ?? await this.core.apis.UserApi.getUinByUidV2(msgData.msgList[0].senderUid)),
-        parseInt(realMsg?.add_digest_uin ?? '0')
+        MessageUnique.createUniqueMsgId(Peer, target.msgId),
+        sender,
+        parseInt(operator)
       );
     }
     return undefined;

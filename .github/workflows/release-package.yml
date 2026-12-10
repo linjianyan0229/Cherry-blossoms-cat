@@ -9,7 +9,7 @@ on:
       version:
         description: 公开发行版本号
         required: true
-        default: 0.0.4
+        default: 0.0.5
         type: string
 
 permissions:
@@ -107,6 +107,7 @@ jobs:
           for target in shell framework; do
             package_dir="packages/napcat-${target}/dist"
             cp LICENSE README.md MAINTAINING.md TESTING.md CONTRIBUTING.md DOCKER.md "$package_dir/"
+            cp M06_MAINTENANCE.md M07_MAINTENANCE.md M07_E2E_ACCEPTANCE.md ONEBOT_API_COMPATIBILITY.md "$package_dir/"
             cp LINUX_QQ_MAINTENANCE.md "$package_dir/"
             cp -R release-notes "$package_dir/"
             plugin_dir="$package_dir/plugins/napcat-plugin-builtin"

@@ -6,26 +6,34 @@ export class LimitedHashTable<K, V> {
   private maxSize: number;
 
   constructor (maxSize: number) {
+    this.validateSize(maxSize);
     this.maxSize = maxSize;
   }
 
   resize (count: number) {
+    this.validateSize(count);
     this.maxSize = count;
+    this.evict();
+  }
+
+  private validateSize (count: number) {
+    if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid message cache size');
   }
 
   set (key: K, value: V): void {
+    // Remove both old associations before updating this one-to-one mapping.
+    this.deleteByKey(key);
+    this.deleteByValue(value);
     this.keyToValue.set(key, value);
     this.valueToKey.set(value, key);
-    while (this.keyToValue.size !== this.valueToKey.size) {
-      this.keyToValue.clear();
-      this.valueToKey.clear();
-    }
-    while (this.keyToValue.size > this.maxSize || this.valueToKey.size > this.maxSize) {
-      const oldestKey = this.keyToValue.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.valueToKey.delete(this.keyToValue.get(oldestKey) as V);
-        this.keyToValue.delete(oldestKey);
-      }
+    this.evict();
+  }
+
+  private evict () {
+    while (this.keyToValue.size > this.maxSize) {
+      const oldest = this.keyToValue.keys().next();
+      if (oldest.done) break;
+      this.deleteByKey(oldest.value);
     }
   }
 
@@ -39,17 +47,17 @@ export class LimitedHashTable<K, V> {
 
   deleteByValue (value: V): void {
     const key = this.valueToKey.get(value);
-    if (key !== undefined) {
-      this.keyToValue.delete(key);
+    if (this.valueToKey.has(value)) {
+      this.keyToValue.delete(key as K);
       this.valueToKey.delete(value);
     }
   }
 
   deleteByKey (key: K): void {
     const value = this.keyToValue.get(key);
-    if (value !== undefined) {
+    if (this.keyToValue.has(key)) {
       this.keyToValue.delete(key);
-      this.valueToKey.delete(value);
+      this.valueToKey.delete(value as V);
     }
   }
 
@@ -59,14 +67,15 @@ export class LimitedHashTable<K, V> {
 
   // 获取最近刚写入的几个值
   getHeads (size: number): { key: K; value: V; }[] | undefined {
+    if (!Number.isFinite(size) || size <= 0) return [];
     const keyList = this.getKeyList();
     if (keyList.length === 0) {
       return undefined;
     }
     const result: { key: K; value: V; }[] = [];
-    const listSize = Math.min(size, keyList.length);
+    const listSize = Math.min(Math.floor(size), keyList.length);
     for (let i = 0; i < listSize; i++) {
-      const key = keyList[listSize - i];
+      const key = keyList[keyList.length - 1 - i];
       if (key !== undefined) {
         result.push({ key, value: this.keyToValue.get(key)! });
       }
@@ -75,35 +84,36 @@ export class LimitedHashTable<K, V> {
   }
 }
 
-class MessageUniqueWrapper {
+export class MessageUniqueWrapper {
   private readonly msgDataMap: LimitedHashTable<string, number>;
-  private readonly msgIdMap: LimitedHashTable<string, number>;
 
   constructor (maxMap: number = 5000) {
-    this.msgIdMap = new LimitedHashTable<string, number>(maxMap);
     this.msgDataMap = new LimitedHashTable<string, number>(maxMap);
   }
 
   getRecentMsgIds (Peer: Peer, size: number): string[] {
-    const heads = this.msgIdMap.getHeads(size);
-    if (!heads) {
-      return [];
-    }
-    const data = heads.map((t) => MessageUnique.getMsgIdAndPeerByShortId(t.value));
+    if (!Number.isFinite(size) || size <= 0) return [];
+    const heads = this.msgDataMap.getHeads(this.msgDataMap.getKeyList().length) ?? [];
+    const data = heads.map((t) => this.getMsgIdAndPeerByShortId(t.value));
     const ret = data.filter((t) => t?.Peer.chatType === Peer.chatType && t?.Peer.peerUid === Peer.peerUid);
-    return ret.map((t) => t?.MsgId).filter((t) => t !== undefined);
+    return ret.slice(0, Math.floor(size)).map((t) => t!.MsgId);
   }
 
   createUniqueMsgId (peer: Peer, msgId: string) {
     const key = `${msgId}|${peer.chatType}|${peer.peerUid}`;
-    const hash = crypto.createHash('md5').update(key).digest();
-    if (hash[0]) {
-      // 设置第一个bit为0 保证shortId为正数
-      hash[0] &= 0x7f;
+    const existing = this.msgDataMap.getValue(key);
+    if (existing !== undefined) {
+      this.msgDataMap.set(key, existing);
+      return existing;
     }
-    const shortId = hash.readInt32BE(0);
-    // 减少性能损耗
-    this.msgIdMap.set(msgId, shortId);
+    const hash = crypto.createHash('md5').update(key).digest();
+    // Preserve existing hashes unless occupied; zero is reserved by API callers.
+    const first = (hash.readUInt32BE(0) & 0x7fffffff) || 1;
+    let shortId = first;
+    while (this.msgDataMap.getKey(shortId) !== undefined) {
+      shortId = shortId === 0x7fffffff ? 1 : shortId + 1;
+      if (shortId === first) throw new Error('Message ID space exhausted');
+    }
     this.msgDataMap.set(key, shortId);
     return shortId;
   }
@@ -123,17 +133,19 @@ class MessageUniqueWrapper {
   }
 
   getShortIdByMsgId (msgId: string): number | undefined {
-    return this.msgIdMap.getValue(msgId);
+    // A raw ID without its peer must never resolve to a different conversation.
+    // Use the bounded canonical map so updates/evictions cannot leave stale aliases.
+    const matches = this.msgDataMap.getKeyList().filter(key => key.startsWith(`${msgId}|`));
+    return matches.length === 1 ? this.msgDataMap.getValue(matches[0]!) : undefined;
   }
 
   getPeerByMsgId (msgId: string) {
-    const shortId = this.msgIdMap.getValue(msgId);
-    if (!shortId) return undefined;
+    const shortId = this.getShortIdByMsgId(msgId);
+    if (shortId === undefined) return undefined;
     return this.getMsgIdAndPeerByShortId(shortId);
   }
 
   resize (maxSize: number): void {
-    this.msgIdMap.resize(maxSize);
     this.msgDataMap.resize(maxSize);
   }
 

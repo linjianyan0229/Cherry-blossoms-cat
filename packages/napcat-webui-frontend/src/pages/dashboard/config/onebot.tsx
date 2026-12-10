@@ -19,6 +19,7 @@ const OneBotConfigCard = () => {
     setValue: setOnebotValue,
   } = useForm<IConfig['onebot']>({
     defaultValues: {
+      api: { rateLimitInterval: 500 },
       musicSignUrl: '',
       enableLocalFile2Url: false,
       parseMultMsg: false,
@@ -32,6 +33,7 @@ const OneBotConfigCard = () => {
     },
   });
   const reset = () => {
+    setOnebotValue('api', config.api ?? { rateLimitInterval: 500 });
     setOnebotValue('musicSignUrl', config.musicSignUrl);
     setOnebotValue('enableLocalFile2Url', config.enableLocalFile2Url);
     setOnebotValue('parseMultMsg', config.parseMultMsg);
@@ -80,6 +82,32 @@ const OneBotConfigCard = () => {
   return (
     <>
       <title>OneBot配置 - NapCat WebUI</title>
+      <Controller
+        control={control}
+        name='api.rateLimitInterval'
+        rules={{
+          validate: (value) => (Number.isSafeInteger(value) && (value ?? 0) > 0) || '请输入大于 0 的整数',
+        }}
+        render={({ field, fieldState }) => (
+          <Input
+            {...field}
+            type='number'
+            min={1}
+            step={1}
+            label='限速调用间隔（毫秒）'
+            description='带 _rate_limited 后缀的调用按顺序执行，启动间隔至少为此值。默认 500 毫秒。'
+            value={field.value?.toString() ?? ''}
+            onChange={(e) => field.onChange(e.target.value === '' ? undefined : Number(e.target.value))}
+            isInvalid={!!fieldState.error}
+            errorMessage={fieldState.error?.message}
+            classNames={{
+              inputWrapper:
+                'bg-default-100/50 dark:bg-white/5 backdrop-blur-md border border-transparent hover:bg-default-200/50 dark:hover:bg-white/10 transition-all shadow-sm data-[hover=true]:border-default-300',
+              input: 'bg-transparent text-default-700 placeholder:text-default-400',
+            }}
+          />
+        )}
+      />
       <Controller
         control={control}
         name='musicSignUrl'
