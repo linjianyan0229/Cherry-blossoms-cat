@@ -1,5 +1,5 @@
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
-import { assertNativeSuccess } from '../contract';
+import { assertGroupKickSuccess } from '../contract';
 import { ActionName } from '@/napcat-onebot/action/router';
 import { Static, Type } from '@sinclair/typebox';
 
@@ -32,7 +32,7 @@ export default class SetGroupKick extends OneBotAction<PayloadType, ReturnType> 
     const uid = await this.core.apis.UserApi.getUidByUinV2(payload.user_id.toString());
     if (!uid) throw new Error('get Uid Error');
     const result = await this.core.apis.GroupApi.kickMember(payload.group_id.toString(), [uid], rejectReq);
-    assertNativeSuccess(result, this.actionName);
+    assertGroupKickSuccess(result, this.actionName, [uid]);
     return null;
   }
 }

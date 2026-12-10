@@ -47,3 +47,24 @@ export function assertNativeSuccess (result: unknown, action: string): void {
     throw new Error(message || `${action} failed (${result.result})`);
   }
 }
+
+export function assertGroupKickSuccess (result: unknown, action: string, targetUids: string[]): void {
+  if (!result || typeof result !== 'object' || !('errCode' in result)) {
+    return assertNativeSuccess(result, action);
+  }
+  if (!Number.isInteger(result.errCode)) throw new Error(`${action}: unexpected native result`);
+  if (result.errCode !== 0) {
+    const message = 'errMsg' in result && typeof result.errMsg === 'string' ? result.errMsg : '';
+    throw new Error(message || `${action} failed (${result.errCode})`);
+  }
+  if (!('resultList' in result) || !Array.isArray(result.resultList) || targetUids.length === 0) {
+    throw new Error(`${action}: unexpected native result`);
+  }
+  for (const uid of targetUids) {
+    const members = result.resultList.filter(item => item && typeof item === 'object' && item.uid === uid);
+    if (members.length !== 1 || !Number.isInteger(members[0].result)) {
+      throw new Error(`${action}: unexpected native result`);
+    }
+    if (members[0].result !== 0) throw new Error(`${action} failed (${members[0].result})`);
+  }
+}

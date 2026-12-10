@@ -2,10 +2,12 @@ import '../napcat-onebot/action/stream/StreamBasic';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import crypto from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   BuddyReqType,
   ChatType,
+  ElementType,
   GroupNotifyMsgStatus,
   GroupNotifyMsgType,
   NTMsgAtType,
@@ -23,12 +25,17 @@ import { OB11WebSocketClientAdapter } from '../napcat-onebot/network/websocket-c
 import { OB11WebSocketServerAdapter } from '../napcat-onebot/network/websocket-server';
 import { OB11HttpServerAdapter } from '../napcat-onebot/network/http-server';
 import { LifeCycleSubType, OB11LifeCycleEvent } from '../napcat-onebot/event/meta/OB11LifeCycleEvent';
-import { normalize } from '../napcat-onebot/action/msg/SendMsg';
+import { normalize, SendMsgBase } from '../napcat-onebot/action/msg/SendMsg';
+import SetGroupKick from '../napcat-onebot/action/group/SetGroupKick';
+import SetGroupKickMembers from '../napcat-onebot/action/extends/SetGroupKickMembers';
+import { ForwardMsgBuilder } from '../napcat-core/helper/forward-msg-builder';
 import GetMsg from '../napcat-onebot/action/msg/GetMsg';
 import { GoCQHTTPGetForwardMsgAction } from '../napcat-onebot/action/go-cqhttp/GetForwardMsg';
 import { cleanTaskQueue } from '../napcat-common/src/clean-task';
 import { GoCQHTTPHandleQuickAction } from '../napcat-onebot/action/go-cqhttp/QuickAction';
 import { NTQQFriendApi } from '../napcat-core/apis/friend';
+import { PacketMsgConverter } from '../napcat-core/packet/message/converter';
+import { PacketMsgBuilder } from '../napcat-core/packet/message/builder';
 
 vi.mock('../napcat-webui-backend/index', () => ({ pendingTokenToSend: undefined }));
 vi.mock('../napcat-webui-backend/src/helper/Data', () => ({ WebUiDataRuntime: {} }));
@@ -822,4 +829,239 @@ test('reverse WS heartbeat still uses shared status after changing its interval'
   expect(packets[0].interval).toBe(10000);
   adapter.close();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+function nativeKickFixture (result) {
+  const core = makeCore();
+  core.apis.GroupApi.kickMember = vi.fn().mockResolvedValue(result);
+  return { core, action: new SetGroupKick({}, core) };
+}
+
+for (const [name, result, error] of [
+  ['successful member result', { errCode: 0, errMsg: 'success', resultList: [{ uid: 'u-sender', result: 0 }] }, null],
+  ['request error', { errCode: 1281, errMsg: 'request body is empty', resultList: [] }, 'request body is empty'],
+  ['member permission failure despite successful request', { errCode: 0, errMsg: 'success', resultList: [{ uid: 'u-sender', result: 2 }] }, 'failed (2)'],
+  ['missing target result', { errCode: 0, resultList: [{ uid: 'other', result: 0 }] }, 'unexpected native result'],
+  ['duplicate target result', { errCode: 0, resultList: [{ uid: 'u-sender', result: 0 }, { uid: 'u-sender', result: 0 }] }, 'unexpected native result'],
+  ['string member status', { errCode: 0, resultList: [{ uid: 'u-sender', result: '0' }] }, 'unexpected native result'],
+  ['missing result list', { errCode: 0 }, 'unexpected native result'],
+  ['string request status', { errCode: '0', resultList: [{ uid: 'u-sender', result: 0 }] }, 'unexpected native result'],
+  ['legacy void result', undefined, null],
+  ['legacy structured result', { result: 0 }, null],
+  ['legacy permission failure', { result: 1, errMsg: 'denied' }, 'denied'],
+]) {
+  test('native kick handles ' + name, async () => {
+    const f = nativeKickFixture(result);
+    const operation = f.action._handle({ group_id: '123456', user_id: '10001', reject_add_request: false });
+    if (error) await expect(operation).rejects.toThrow(error);
+    else await expect(operation).resolves.toBeNull();
+    expect(f.core.apis.GroupApi.kickMember).toHaveBeenCalledWith('123456', ['u-sender'], false);
+  });
+}
+
+for (const memberResult of [0, 2]) {
+  test('bulk kick checks every member result: ' + memberResult, async () => {
+    const core = makeCore();
+    core.apis.UserApi.getUidByUinV2.mockImplementation(async uin => 'u-' + uin);
+    core.apis.GroupApi.kickMember = vi.fn().mockResolvedValue({
+      errCode: 0,
+      errMsg: 'success',
+      resultList: [{ uid: 'u-10001', result: 0 }, { uid: 'u-10002', result: memberResult }],
+    });
+    const operation = new SetGroupKickMembers({}, core)._handle({ group_id: '123456', user_id: ['10001', '10002'] });
+    if (memberResult) await expect(operation).rejects.toThrow('failed (2)');
+    else await expect(operation).resolves.toBeNull();
+  });
+}
+
+function packetForwardFixture (realPacket = false) {
+  const core = makeCore();
+  const converter = vi.fn(msg => realPacket ? new PacketMsgConverter().rawMsgWithSendMsgToPacketMsg(msg) : { captured: msg });
+  const upload = vi.fn(async () => 'resource-' + upload.mock.calls.length);
+  core.apis.PacketApi = { packetStatus: true, pkt: { msgConverter: { rawMsgWithSendMsgToPacketMsg: converter }, operation: { UploadForwardMsgV2: upload } } };
+  const create = vi.fn(async segments => ({
+    sendElements: segments.map(segment => segment.type === 'text'
+      ? { elementType: ElementType.TEXT, textElement: { content: segment.data.text } }
+      : { elementType: ElementType.PIC, picElement: { sourcePath: segment.data.file } }),
+    deleteAfterSentFiles: segments.filter(segment => segment.type === 'image').map(segment => segment.data.file),
+  }));
+  const send = vi.fn().mockResolvedValue({ msgId: '7300000000000000411' });
+  const adapter = { apis: { MsgApi: { createSendElements: create, sendMsgWithOb11UniqueId: send } } };
+  if (!realPacket) vi.spyOn(ForwardMsgBuilder, 'fromPacketMsg').mockImplementation(resource => ({ app: 'com.tencent.multimsg', meta: { detail: { resid: resource } } }));
+  return { action: new SendMsgBase(adapter, core), converter, upload, create, send };
+}
+
+const forwardNode = (content, name = 'fixture') => ({ type: 'node', data: { user_id: '10001', nickname: name, content } });
+const forwardOrder = elements => elements.map(element => element.elementType === ElementType.ARK ? 'forward' : element.textElement?.content ?? 'image');
+
+test('packet nested forward preserves outer whitespace and text around the card', async () => {
+  const f = packetForwardFixture();
+  await f.action.uploadForwardedNodesPacket(peer, [forwardNode([text('  前文\n'), forwardNode([text('inner')]), text(' 后文  ')], 'outer')]);
+  const outer = f.upload.mock.calls.at(-1)[0][0].actionMsg.map(item => item.captured);
+  expect(outer.map(item => forwardOrder(item.msg))).toEqual([['  前文\n'], ['forward'], [' 后文  ']]);
+  expect(outer.every(item => item.senderName === 'outer' && item.senderUin === 10001)).toBe(true);
+  expect(new Set(outer.map(item => item.time)).size).toBe(1);
+  expect(f.upload.mock.calls.at(-1)[0].map(item => item.actionCommand)).toHaveLength(2);
+});
+
+test('packet forward preserves separate nested runs and groups adjacent nodes', async () => {
+  const f = packetForwardFixture();
+  await f.action.uploadForwardedNodesPacket(peer, [forwardNode([
+    forwardNode([text('one')]), forwardNode([text('two')]), text('between'),
+    forwardNode([text('three')]), text('after'),
+  ])]);
+  expect(f.upload.mock.calls.at(-1)[0][0].actionMsg.map(item => forwardOrder(item.captured.msg))).toEqual([['forward'], ['between'], ['forward'], ['after']]);
+  expect(f.upload.mock.calls[0][0][0].actionMsg).toHaveLength(2);
+  expect(f.upload.mock.calls.at(-1)[0]).toHaveLength(3);
+});
+
+test('packet pure nested and ordinary forward retain their content', async () => {
+  const f = packetForwardFixture();
+  await f.action.uploadForwardedNodesPacket(peer, [forwardNode([forwardNode([text('inner')])])]);
+  expect(forwardOrder(f.converter.mock.calls.at(-1)[0].msg)).toEqual(['forward']);
+  await f.action.uploadForwardedNodesPacket(peer, [forwardNode([text('first'), text('second')])]);
+  expect(forwardOrder(f.converter.mock.calls.at(-1)[0].msg)).toEqual(['first', 'second']);
+});
+
+test('packet mixed forward retains media cleanup from outer and inner content', async () => {
+  const f = packetForwardFixture();
+  const image = file => ({ type: 'image', data: { file } });
+  const result = await f.action.uploadForwardedNodesPacket(peer, [forwardNode([image('/tmp/outer'), forwardNode([image('/tmp/inner')]), text('after')])]);
+  expect(result.deleteAfterSentFiles).toEqual(['/tmp/outer', '/tmp/inner']);
+  for (const call of f.create.mock.calls) expect(call[3]).toEqual({ usePacketVideoMetadata: true });
+});
+
+test('packet nested upload failure does not send a partial outer forward', async () => {
+  const f = packetForwardFixture();
+  f.upload.mockRejectedValue(Error('upload failure'));
+  await expect(f.action.base_handle({ group_id: '123456', message: [forwardNode([text('before'), forwardNode([text('inner')]), text('after')])] })).rejects.toThrow('upload failure');
+  expect(f.send).not.toHaveBeenCalled();
+});
+
+test('packet nesting beyond supported depth fails instead of losing its nested content', async () => {
+  const f = packetForwardFixture();
+  let node = forwardNode([text('deep')]);
+  for (let depth = 0; depth < 4; depth++) node = forwardNode([node]);
+  await expect(f.action.uploadForwardedNodesPacket(peer, [node])).rejects.toThrow('嵌套转发消息生成失败');
+  expect(f.upload).not.toHaveBeenCalled();
+});
+
+test('real packet builder encodes mixed forward as ordered exclusive card records', async () => {
+  const f = packetForwardFixture(true);
+  const result = await f.action.uploadForwardedNodesPacket(peer, [forwardNode([
+    text('  before\n'), forwardNode([text('inner1')]), text('middle'), forwardNode([text('inner2')]), text('after  '),
+  ], 'outer')]);
+  const actions = f.upload.mock.calls.at(-1)[0];
+  const bodies = new PacketMsgBuilder().buildFakeMsg('self-uid', actions[0].actionMsg);
+  const order = bodies.map(body => body.body.richText.elems.map(element => element.text?.str ?? 'forward'));
+  expect(order).toEqual([['  before\n'], ['forward'], ['middle'], ['forward'], ['after  ']]);
+  const cards = bodies.filter(body => body.body.richText.elems[0].lightAppElem);
+  expect(cards).toHaveLength(2);
+  for (const [index, body] of cards.entries()) {
+    const data = body.body.richText.elems[0].lightAppElem.data;
+    expect(data[0]).toBe(1);
+    const card = JSON.parse(inflateSync(data.subarray(1)).toString());
+    const inner = actions.find(action => action.actionCommand === card.meta.detail.uniseq);
+    expect(new PacketMsgBuilder().buildFakeMsg('self-uid', inner.actionMsg)[0].body.richText.elems[0].text.str).toBe('inner' + (index + 1));
+  }
+  expect(bodies.every(body => body.responseHead.grp.memberName === 'outer' && body.responseHead.fromUin === 10001)).toBe(true);
+  expect(JSON.parse(result.finallySendElements.arkElement.bytesData).extra.tsum).toBe(5);
+});
+
+for (const memberResult of [0, 2]) {
+  test('new quick-operation kick instance handles actual member result shape: ' + memberResult, async () => {
+    const f = quickFixture();
+    f.core.apis.GroupApi.kickMember.mockResolvedValue({ errCode: 0, errMsg: 'success', resultList: [{ uid: 'u-sender', result: memberResult }] });
+    const result = await new GoCQHTTPHandleQuickAction(f.ob, f.core).websocketHandle({ context: f.event, operation: { delete: true, ban: true, ban_duration: 60, kick: true } }, 'native-kick', 'fixture', {});
+    expect(result).toMatchObject({ status: memberResult ? 'failed' : 'ok', retcode: memberResult ? 1200 : 0, echo: 'native-kick' });
+    if (memberResult) expect(result.message).toBe('set_group_kick failed (2)');
+    const group = f.core.apis.GroupApi;
+    expect(f.core.apis.MsgApi.recallMsg.mock.invocationCallOrder[0]).toBeLessThan(group.banMember.mock.invocationCallOrder[0]);
+    expect(group.banMember.mock.invocationCallOrder[0]).toBeLessThan(group.kickMember.mock.invocationCallOrder[0]);
+  });
+}
+
+function essenceFixture () {
+  const core = makeCore();
+  const original = raw({ chatType: ChatType.KCHATTYPEGROUP, peerUid: '123456', msgId: '7300000000000000477', msgSeq: '77', msgType: NTMsgType.KMSGTYPEMIX, senderUin: '10001' });
+  core.apis.MsgApi.queryFirstMsgBySeq = vi.fn().mockResolvedValue({ msgList: [original] });
+  core.apis.MsgApi.getMsgsBySeqAndCount = vi.fn().mockResolvedValue({ msgList: [raw({ msgSeq: '77', msgType: NTMsgType.KMSGTYPEGRAYTIPS, senderUin: '0' })] });
+  core.apis.WebApi.getGroupEssenceMsgAll = vi.fn().mockResolvedValue([{ data: { msg_list: [{ msg_seq: 77, add_digest_uin: '20002' }] } }]);
+  const gray = raw({ chatType: ChatType.KCHATTYPEGROUP, peerUid: '123456', msgType: NTMsgType.KMSGTYPEGRAYTIPS, msgId: '7300000000000000488', msgSeq: '77', senderUin: '0' });
+  const json = JSON.stringify({ items: [{ jp: 'mqqapi://NTGroup/essence?businessid=100001&groupCode=123456&msgSeq=77' }] });
+  return { core, original, gray, json, api: new OneBotGroupApi({}, core) };
+}
+
+test('essence uses the original message instead of a gray tip with the same sequence', async () => {
+  const f = essenceFixture();
+  const event = await f.api.parseEssenceMsg(f.gray, f.json);
+  expect(event.sender_id).toBe(10001);
+  expect(event.operator_id).toBe(20002);
+  expect(MessageUnique.getMsgIdAndPeerByShortId(event.message_id).MsgId).toBe(f.original.msgId);
+  expect(f.core.apis.MsgApi.getMsgsBySeqAndCount).not.toHaveBeenCalled();
+});
+
+test('essence empty or null metadata pages do not suppress the notice', async () => {
+  const f = essenceFixture();
+  f.core.apis.WebApi.getGroupEssenceMsgAll.mockResolvedValue([undefined, { data: { msg_list: null } }, { data: { msg_list: [null] } }]);
+  const event = await f.api.parseEssenceMsg(f.gray, f.json);
+  expect(event.operator_id).toBe(0);
+  expect(event.sender_id).toBe(10001);
+  expect(MessageUnique.getMsgIdAndPeerByShortId(event.message_id).MsgId).toBe(f.original.msgId);
+});
+
+test('essence metadata request failure still emits an accurate original message ID', async () => {
+  const f = essenceFixture();
+  f.core.apis.WebApi.getGroupEssenceMsgAll.mockRejectedValue(Error('metadata unavailable'));
+  const event = await f.api.parseEssenceMsg(f.gray, f.json);
+  expect(event.operator_id).toBe(0);
+  expect(MessageUnique.getMsgIdAndPeerByShortId(event.message_id).MsgId).toBe(f.original.msgId);
+});
+
+test('essence falls back independently when the first native query fails', async () => {
+  const f = essenceFixture();
+  f.core.apis.MsgApi.queryFirstMsgBySeq.mockRejectedValue(Error('first query failed'));
+  f.core.apis.MsgApi.getMsgsBySeqAndCount.mockResolvedValue({ msgList: [f.original] });
+  expect((await f.api.parseEssenceMsg(f.gray, f.json)).sender_id).toBe(10001);
+});
+
+test('essence does not emit a notice for a neighboring message or the gray tip', async () => {
+  const f = essenceFixture();
+  f.core.apis.MsgApi.queryFirstMsgBySeq.mockResolvedValue({ msgList: [raw({ msgSeq: '76' })] });
+  expect(await f.api.parseEssenceMsg(f.gray, f.json)).toBeUndefined();
+  expect(f.core.apis.WebApi.getGroupEssenceMsgAll).not.toHaveBeenCalled();
+});
+
+test('essence finds a usable link after text and malformed link items', async () => {
+  const f = essenceFixture();
+  const json = JSON.stringify({ items: [{ txt: 'notice' }, { jp: 'not a URL' }, { jp: 'https://qun.qq.com/essence/index?gc=123456&seq=77' }] });
+  expect((await f.api.parseEssenceMsg(f.gray, json)).message_id).toBeGreaterThan(0);
+});
+
+test('essence handles numeric native message sequence values', async () => {
+  const f = essenceFixture();
+  f.original.msgSeq = 77;
+  expect((await f.api.parseEssenceMsg(f.gray, f.json)).sender_id).toBe(10001);
+});
+
+test('essence resolves a zero sender UIN from the real message UID', async () => {
+  const f = essenceFixture();
+  f.original.senderUin = '0';
+  expect((await f.api.parseEssenceMsg(f.gray, f.json)).sender_id).toBe(10001);
+  expect(f.core.apis.UserApi.getUinByUidV2).toHaveBeenCalledWith(f.original.senderUid);
+});
+
+test('essence does not emit an invalid sender after UID resolution', async () => {
+  const f = essenceFixture();
+  f.original.senderUin = '0';
+  f.core.apis.UserApi.getUinByUidV2.mockResolvedValue('0');
+  expect(await f.api.parseEssenceMsg(f.gray, f.json)).toBeUndefined();
+});
+
+test('essence rejects wrong group and invalid sequence links before querying', async () => {
+  const f = essenceFixture();
+  for (const link of ['https://x/?groupCode=777777&msgSeq=77', 'https://x/?groupCode=123456&msgSeq=0']) {
+    expect(await f.api.parseEssenceMsg(f.gray, JSON.stringify({ items: [{ jp: link }] }))).toBeUndefined();
+  }
+  expect(f.core.apis.MsgApi.queryFirstMsgBySeq).not.toHaveBeenCalled();
 });

@@ -236,44 +236,55 @@ export class SendMsgBase extends OneBotAction<SendMsgPayload, ReturnDataType> {
       }
       if (!node.data.id) {
         const OB11Data = normalize(node.type === OB11MessageDataType.node ? node.data.content : node);
-        let sendElements: SendMessageElement[];
-
-        const subNodeMessages = OB11Data.filter(isNode);
-        if (subNodeMessages.length > 0) {
-          const uploadReturnData = await this.uploadForwardedNodesPacket(msgPeer, subNodeMessages, node.data.source, node.data.news, node.data.summary, node.data.prompt, {
-            user_id: (node.data.user_id ?? node.data.uin)?.toString() ?? parentMeta?.user_id ?? this.core.selfInfo.uin,
-            nickname: (node.data.nickname || node.data.name) ?? parentMeta?.nickname ?? 'QQ用户',
-          }, dp + 1);
-          sendElements = uploadReturnData?.finallySendElements ? [uploadReturnData.finallySendElements] : [];
-          delFiles.push(...(uploadReturnData?.deleteAfterSentFiles || []));
-          if (uploadReturnData?.uuid) {
-            innerMsg.push({ uuid: uploadReturnData.uuid, packetMsg: uploadReturnData.packetMsg });
-            uploadReturnData.innerPacketMsg?.forEach(m => {
-              innerMsg.push(m);
-            });
+        const sendElementGroups: SendMessageElement[][] = [];
+        for (let offset = 0; offset < OB11Data.length;) {
+          const nodeRun = isNode(OB11Data[offset]!);
+          let end = offset + 1;
+          while (end < OB11Data.length && isNode(OB11Data[end]!) === nodeRun) end++;
+          const content = OB11Data.slice(offset, end);
+          offset = end;
+          if (nodeRun) {
+            const uploadReturnData = await this.uploadForwardedNodesPacket(msgPeer, content.filter(isNode), node.data.source, node.data.news, node.data.summary, node.data.prompt, {
+              user_id: (node.data.user_id ?? node.data.uin)?.toString() ?? parentMeta?.user_id ?? this.core.selfInfo.uin,
+              nickname: (node.data.nickname || node.data.name) ?? parentMeta?.nickname ?? 'QQ用户',
+            }, dp + 1);
+            if (!uploadReturnData?.finallySendElements) throw new Error('嵌套转发消息生成失败');
+            sendElementGroups.push([uploadReturnData.finallySendElements]);
+            delFiles.push(...(uploadReturnData.deleteAfterSentFiles || []));
+            if (uploadReturnData.uuid) {
+              innerMsg.push({ uuid: uploadReturnData.uuid, packetMsg: uploadReturnData.packetMsg });
+              uploadReturnData.innerPacketMsg?.forEach(m => {
+                innerMsg.push(m);
+              });
+            }
+          } else {
+            const sendElementsCreateReturn = await this.obContext.apis.MsgApi.createSendElements(
+              content,
+              msgPeer,
+              [],
+              { usePacketVideoMetadata: true }
+            );
+            if (sendElementsCreateReturn.sendElements.length) sendElementGroups.push(sendElementsCreateReturn.sendElements);
+            delFiles.push(...sendElementsCreateReturn.deleteAfterSentFiles);
           }
-        } else {
-          const sendElementsCreateReturn = await this.obContext.apis.MsgApi.createSendElements(
-            OB11Data,
-            msgPeer,
-            [],
-            { usePacketVideoMetadata: true }
-          );
-          sendElements = sendElementsCreateReturn.sendElements;
-          delFiles.push(...sendElementsCreateReturn.deleteAfterSentFiles);
         }
 
-        const packetMsgElements: rawMsgWithSendMsg = {
+        const packetMsgMeta = {
           senderUin: Number((node.data.user_id ?? node.data.uin) ?? parentMeta?.user_id) || +this.core.selfInfo.uin,
           senderName: (node.data.nickname || node.data.name) ?? parentMeta?.nickname ?? 'QQ用户',
           groupId: msgPeer.chatType === ChatType.KCHATTYPEGROUP ? +msgPeer.peerUid : 0,
           time: Number(node.data.time) || Date.now(),
-          msg: sendElements,
         };
-        this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 开始转换 ${stringifyWithBigInt(packetMsgElements)}`);
-        const transformedMsg = this.core.apis.PacketApi.pkt.msgConverter.rawMsgWithSendMsgToPacketMsg(packetMsgElements);
-        this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 转换为 ${stringifyWithBigInt(transformedMsg)}`);
-        packetMsg.push(transformedMsg);
+        // QQ restores a nested forward card as an exclusive message. Keep text/media
+        // runs in separate records so the native reader preserves their order.
+        if (!sendElementGroups.length) sendElementGroups.push([]);
+        for (const sendElements of sendElementGroups) {
+          const packetMsgElements: rawMsgWithSendMsg = { ...packetMsgMeta, msg: sendElements };
+          this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 开始转换 ${stringifyWithBigInt(packetMsgElements)}`);
+          const transformedMsg = this.core.apis.PacketApi.pkt.msgConverter.rawMsgWithSendMsgToPacketMsg(packetMsgElements);
+          this.core.context.logger.logDebug(`handleForwardedNodesPacket[SendRaw] 转换为 ${stringifyWithBigInt(transformedMsg)}`);
+          packetMsg.push(transformedMsg);
+        }
       } else if (node.data.id) {
         const id = node.data.id;
         const nodeMsg = MessageUnique.getMsgIdAndPeerByShortId(+id) || MessageUnique.getPeerByMsgId(id);

@@ -499,6 +499,12 @@ export interface KickMemberV2Req {
   kickMsg: string;
 }
 
+export interface GroupMemberKickResult {
+  errCode: number;
+  errMsg: string;
+  resultList: Array<{ uid: string; result: number; }>;
+}
+
 // 数据来源类型
 export enum DataSource {
   LOCAL = 0,

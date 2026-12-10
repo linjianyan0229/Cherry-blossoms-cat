@@ -1,4 +1,5 @@
 import { OneBotAction } from '@/napcat-onebot/action/OneBotAction';
+import { assertGroupKickSuccess } from '../contract';
 import { ActionName } from '@/napcat-onebot/action/router';
 import { Static, Type } from '@sinclair/typebox';
 
@@ -29,7 +30,9 @@ export default class SetGroupKickMembers extends OneBotAction<PayloadType, Retur
   async _handle (payload: PayloadType): Promise<ReturnType> {
     const rejectReq = payload.reject_add_request?.toString() === 'true';
     const uids: string[] = await Promise.all(payload.user_id.map(async uin => await this.core.apis.UserApi.getUidByUinV2(uin)));
-    await this.core.apis.GroupApi.kickMember(payload.group_id.toString(), uids.filter(uid => !!uid), rejectReq);
+    const targetUids = uids.filter(uid => !!uid);
+    const result = await this.core.apis.GroupApi.kickMember(payload.group_id.toString(), targetUids, rejectReq);
+    assertGroupKickSuccess(result, this.actionName, targetUids);
     return null;
   }
 }

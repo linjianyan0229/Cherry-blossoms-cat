@@ -8,6 +8,7 @@ import {
   GroupNotifyMsgType,
   NTGroupRequestOperateTypes,
   KickMemberV2Req,
+  GroupMemberKickResult,
   GroupDetailInfoV2Param,
   GroupExtInfo,
   GroupExtFilter,
@@ -147,7 +148,7 @@ export interface NodeIKernelGroupService {
 
   getMemberInfo (group_id: string, uids: string[], forceFetch: boolean): Promise<GeneralCallResult>;
 
-  kickMember (groupCode: string, memberUids: string[], refuseForever: boolean, kickReason: string): Promise<void>;
+  kickMember (groupCode: string, memberUids: string[], refuseForever: boolean, kickReason: string): Promise<GroupMemberKickResult | GeneralCallResult | void>;
 
   modifyMemberRole (groupCode: string, uid: string, role: NTGroupMemberRole): void;
 
