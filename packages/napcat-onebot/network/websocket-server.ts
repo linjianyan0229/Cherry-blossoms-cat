@@ -1,15 +1,13 @@
 import { OB11EmitEventContent, OB11NetworkReloadType } from './index';
-import { URL } from 'url';
+import { URLSearchParams } from 'url';
 import { RawData, WebSocket, WebSocketServer } from 'ws';
 import { OB11Response } from '@/napcat-onebot/action/OneBotAction';
 import { ActionName } from '@/napcat-onebot/action/router';
 import { NapCatCore } from 'napcat-core';
 import { OB11HeartbeatEvent } from '@/napcat-onebot/event/meta/OB11HeartbeatEvent';
 import { IncomingMessage } from 'http';
-import { ActionMap } from '@/napcat-onebot/action';
 import { LifeCycleSubType, OB11LifeCycleEvent } from '@/napcat-onebot/event/meta/OB11LifeCycleEvent';
 import { WebsocketServerConfig } from '@/napcat-onebot/config/config';
-import { NapCatOneBot11Adapter } from '@/napcat-onebot/index';
 import { IOB11NetworkAdapter } from '@/napcat-onebot/network/adapter';
 import json5 from 'json5';
 
@@ -17,69 +15,42 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
   wsServer?: WebSocketServer;
   wsClients: WebSocket[] = [];
   private heartbeatIntervalId: NodeJS.Timeout | null = null;
+  private opening: Promise<void> | null = null;
+  private closing: Promise<void> | null = null;
   wsClientWithEvent: WebSocket[] = [];
 
   override get isActive (): boolean {
     return this.isEnable && this.wsClientWithEvent.length > 0;
   }
 
-  constructor (
-    name: string, config: WebsocketServerConfig, core: NapCatCore, obContext: NapCatOneBot11Adapter, actions: ActionMap
-  ) {
-    super(name, config, core, obContext, actions);
-    this.wsServer = new WebSocketServer({
-      port: this.config.port,
-      host: this.config.host === '0.0.0.0' ? '' : this.config.host,
-      maxPayload: 50 * 1024 * 1024, // 50 MB
-    });
-    this.createServer(this.wsServer);
-  }
-
   createServer (newServer: WebSocketServer) {
-    newServer.on('connection', async (wsClient, wsReq) => {
-      if (!this.isEnable) {
+    newServer.on('connection', (wsClient, wsReq) => {
+      wsClient.on('error', err => this.logger.log('[OneBot] [WebSocket Server] Client Error:', err.message));
+      if (!this.isEnable || this.wsServer !== newServer) {
         wsClient.close();
         return;
       }
-      // 鉴权 close 不会立刻销毁 当前返回可避免挂载message事件 close 并未立刻关闭 而是存在timer操作后关闭
-      // 引发高危漏洞
-      if (!this.authorize(this.config.token, wsClient, wsReq)) {
-        return;
-      }
-      const paramUrl = wsReq.url?.indexOf('?') !== -1 ? wsReq.url?.substring(0, wsReq.url?.indexOf('?')) : wsReq.url;
-      const isApiConnect = paramUrl === '/api' || paramUrl === '/api/';
-      if (!isApiConnect) {
-        this.connectEvent(this.core, wsClient);
-      }
+      // Rejected sockets never receive an action listener. Host is not an authentication input.
+      if (!this.authorize(this.config.token, wsClient, wsReq)) return;
+      const path = wsReq.url?.split('?')[0];
+      const isApiConnect = path === '/api' || path === '/api/';
+      if (!isApiConnect) this.connectEvent(this.core, wsClient);
 
-      wsClient.on('error', (err) => this.logger.log('[OneBot] [WebSocket Server] Client Error:', err.message));
-      wsClient.on('message', (message) => {
-        this.handleMessage(wsClient, message).then().catch(e => this.logger.logError(e));
-      });
-      wsClient.on('pong', () => {
-        // this.logger.logDebug('[OneBot] [WebSocket Server] Pong received');
+      wsClient.on('message', message => {
+        if (!this.isEnable || this.wsServer !== newServer || wsClient.readyState !== WebSocket.OPEN) return;
+        this.handleMessage(wsClient, message).catch(error => this.logger.logError(error));
       });
       wsClient.once('close', () => {
-        const NormolIndex = this.wsClients.indexOf(wsClient);
-        if (NormolIndex !== -1) {
-          this.wsClients.splice(NormolIndex, 1);
-        }
-        const EventIndex = this.wsClientWithEvent.indexOf(wsClient);
-        if (EventIndex !== -1) {
-          this.wsClientWithEvent.splice(EventIndex, 1);
-        }
-        if (this.wsClientWithEvent.length === 0) {
-          this.stopHeartbeat();
-        }
+        const normalIndex = this.wsClients.indexOf(wsClient);
+        if (normalIndex !== -1) this.wsClients.splice(normalIndex, 1);
+        const eventIndex = this.wsClientWithEvent.indexOf(wsClient);
+        if (eventIndex !== -1) this.wsClientWithEvent.splice(eventIndex, 1);
+        if (this.wsClientWithEvent.length === 0) this.stopHeartbeat();
       });
-      if (!isApiConnect) {
-        this.wsClientWithEvent.push(wsClient);
-      }
+      if (!isApiConnect) this.wsClientWithEvent.push(wsClient);
       this.wsClients.push(wsClient);
-      if (this.wsClientWithEvent.length > 0) {
-        this.startHeartbeat();
-      }
-    }).on('error', (err) => this.logger.log('[OneBot] [WebSocket Server] Server Error:', err.message));
+      if (this.wsClientWithEvent.length > 0) this.startHeartbeat();
+    }).on('error', err => this.logger.log('[OneBot] [WebSocket Server] Server Error:', err.message));
   }
 
   connectEvent (core: NapCatCore, wsClient: WebSocket) {
@@ -91,49 +62,80 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
   }
 
   async onEvent<T extends OB11EmitEventContent> (event: T) {
-    const promises = this.wsClientWithEvent.map((wsClient) => {
-      return new Promise<void>((resolve, reject) => {
-        if (wsClient.readyState === WebSocket.OPEN) {
-          wsClient.send(JSON.stringify(event));
-          resolve();
-        } else {
-          reject(new Error('WebSocket is not open'));
-        }
-      });
-    });
-    await Promise.allSettled(promises);
+    if (!this.isEnable) return;
+    await Promise.allSettled(this.wsClientWithEvent.map(wsClient => this.checkStateAndReply(event, wsClient)));
   }
 
-  open () {
-    if (this.isEnable) {
-      this.logger.logError('[OneBot] [WebSocket Server] Cannot open a opened WebSocket server');
-      return;
+  async open () {
+    if (this.closing) await this.closing;
+    if (this.opening) return this.opening;
+    if (this.isEnable) return;
+    const server = new WebSocketServer({
+      port: this.config.port,
+      host: this.config.host === '0.0.0.0' ? '' : this.config.host,
+      maxPayload: 50 * 1024 * 1024, // 50 MB
+    });
+    this.wsServer = server;
+    this.createServer(server);
+    this.opening = new Promise<void>((resolve, reject) => {
+      const onError = (error: Error) => {
+        server.off('listening', onListening);
+        reject(error);
+      };
+      const onListening = () => {
+        server.off('error', onError);
+        if (this.wsServer === server) {
+          this.isEnable = true;
+          const address = server.address();
+          this.logger.log('[OneBot] [WebSocket Server] Server Started', typeof address === 'string' ? address : `${address?.address}:${address?.port}`);
+        }
+        resolve();
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+    });
+    try {
+      await this.opening;
+    } catch (error) {
+      if (this.wsServer === server) {
+        this.wsServer = undefined;
+        this.isEnable = false;
+        server.close();
+      }
+      throw error;
+    } finally {
+      this.opening = null;
     }
-    const addressInfo = this.wsServer?.address();
-    this.logger.log('[OneBot] [WebSocket Server] Server Started', typeof (addressInfo) === 'string' ? addressInfo : addressInfo?.address + ':' + addressInfo?.port);
-
-    this.isEnable = true;
   }
 
   async close () {
+    if (this.closing) return this.closing;
     this.isEnable = false;
-    this.wsServer?.close((err) => {
-      if (err) {
-        this.logger.logError('[OneBot] [WebSocket Server] Error closing server:', err.message);
-      } else {
-        this.logger.log('[OneBot] [WebSocket Server] Server Closed');
-      }
-    });
+    const server = this.wsServer;
+    this.wsServer = undefined;
     this.stopHeartbeat();
-    this.wsClients.forEach((wsClient) => wsClient.close());
     this.wsClients = [];
     this.wsClientWithEvent = [];
+    if (!server) return;
+    const opening = this.opening;
+    this.closing = (async () => {
+      await opening?.catch(() => {});
+      // Explicit shutdown must also release unauthenticated or unresponsive peers.
+      for (const client of server.clients) client.terminate();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      this.logger.log('[OneBot] [WebSocket Server] Server Closed');
+    })();
+    try {
+      await this.closing;
+    } finally {
+      this.closing = null;
+    }
   }
 
   private startHeartbeat () {
     if (this.heartbeatIntervalId || this.config.heartInterval <= 0) return;
     this.heartbeatIntervalId = setInterval(() => {
-      this.wsClientWithEvent.forEach((wsClient) => {
+      this.wsClientWithEvent.forEach(wsClient => {
         if (wsClient.readyState === WebSocket.OPEN) {
           wsClient.send(JSON.stringify(new OB11HeartbeatEvent(this.core, this.config.heartInterval)));
         }
@@ -142,35 +144,26 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
   }
 
   private stopHeartbeat () {
-    if (this.heartbeatIntervalId) {
-      clearInterval(this.heartbeatIntervalId);
-      this.heartbeatIntervalId = null;
-    }
+    if (this.heartbeatIntervalId) clearInterval(this.heartbeatIntervalId);
+    this.heartbeatIntervalId = null;
   }
 
   private authorize (token: string | undefined, wsClient: WebSocket, wsReq: IncomingMessage) {
-    if (!token || token.length === 0) return true;// 客户端未设置密钥
-    const url = new URL(wsReq?.url || '', `http://${wsReq.headers.host}`);
-    const QueryClientToken = url.searchParams.get('access_token');
-    const HeaderClientToken = wsReq.headers.authorization?.split('Bearer ').pop() || '';
-    const ClientToken = typeof (QueryClientToken) === 'string' && QueryClientToken !== '' ? QueryClientToken : HeaderClientToken;
-    if (ClientToken === token) {
-      return true;
-    }
+    if (!token || token.length === 0) return true;
+    const requestUrl = wsReq.url ?? '';
+    const queryIndex = requestUrl.indexOf('?');
+    const queryToken = new URLSearchParams(queryIndex < 0 ? '' : requestUrl.slice(queryIndex + 1)).get('access_token');
+    const headerToken = wsReq.headers.authorization?.split('Bearer ').pop() || '';
+    const clientToken = queryToken || headerToken;
+    if (clientToken === token) return true;
     wsClient.send(JSON.stringify(OB11Response.res(null, 'failed', 1403, 'token验证失败')));
     wsClient.close();
     return false;
   }
 
   private async checkStateAndReply<T> (data: T, wsClient: WebSocket) {
-    return await new Promise<void>((resolve, reject) => {
-      if (wsClient.readyState === WebSocket.OPEN) {
-        wsClient.send(JSON.stringify(data));
-        resolve();
-      } else {
-        reject(new Error('WebSocket is not open'));
-      }
-    });
+    if (wsClient.readyState !== WebSocket.OPEN) return;
+    wsClient.send(JSON.stringify(data));
   }
 
   private async handleMessage (wsClient: WebSocket, message: RawData) {
@@ -203,42 +196,28 @@ export class OB11WebSocketServerAdapter extends IOB11NetworkAdapter<WebsocketSer
   }
 
   async reload (newConfig: WebsocketServerConfig) {
+    const previous = this.config;
     const wasEnabled = this.isEnable;
-    const oldPort = this.config.port;
-    const oldHost = this.config.host;
-    const oldHeartbeatInterval = this.config.heartInterval;
-    this.config = newConfig;
+    this.config = structuredClone(newConfig);
 
-    if (newConfig.enable && !wasEnabled) {
-      this.open();
+    if (!newConfig.enable) {
+      await this.close();
+      return wasEnabled ? OB11NetworkReloadType.NetWorkClose : OB11NetworkReloadType.Normal;
+    }
+    if (!wasEnabled) {
+      await this.open();
       return OB11NetworkReloadType.NetWorkOpen;
-    } else if (!newConfig.enable && wasEnabled) {
-      this.close();
-      return OB11NetworkReloadType.NetWorkClose;
     }
-
-    if (oldPort !== newConfig.port || oldHost !== newConfig.host) {
-      this.close();
-      this.wsServer = new WebSocketServer({
-        port: newConfig.port,
-        host: newConfig.host === '0.0.0.0' ? '' : newConfig.host,
-        maxPayload: 50 * 1024 * 1024, // 50 MB
-      });
-      this.createServer(this.wsServer);
-      if (newConfig.enable) {
-        this.open();
-      }
+    if (previous.port !== newConfig.port || previous.host !== newConfig.host || previous.token !== newConfig.token) {
+      await this.close();
+      await this.open();
       return OB11NetworkReloadType.NetWorkReload;
     }
-
-    if (oldHeartbeatInterval !== newConfig.heartInterval) {
+    if (previous.heartInterval !== newConfig.heartInterval) {
       this.stopHeartbeat();
-      if (newConfig.heartInterval > 0 && this.isEnable && this.wsClientWithEvent.length > 0) {
-        this.startHeartbeat();
-      }
+      if (this.wsClientWithEvent.length > 0) this.startHeartbeat();
       return OB11NetworkReloadType.NetWorkReload;
     }
-
     return OB11NetworkReloadType.Normal;
   }
 }

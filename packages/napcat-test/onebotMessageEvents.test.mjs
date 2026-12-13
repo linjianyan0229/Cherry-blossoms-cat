@@ -338,7 +338,7 @@ p('H01', '真实反向 WS 心跳在线状态与 get_status 一致', [false, fals
     config: { heartInterval: 15000 },
     logger,
     connection: null,
-    tryConnect: async () => { adapter.connection = { readyState: 1, send: s => packets.push(JSON.parse(s)), close: () => {} }; },
+    tryConnect: async () => { adapter.connection = { readyState: 1, send: s => packets.push(JSON.parse(s)), close: () => {}, terminate: () => {} }; },
   });
   await adapter.open();
   await vi.advanceTimersByTimeAsync(15000);
@@ -821,7 +821,7 @@ test('reverse WS heartbeat still uses shared status after changing its interval'
     isEnable: true,
     logger,
     heartbeatRef: null,
-    connection: { readyState: 1, send: data => packets.push(JSON.parse(data)), close: () => {} },
+    connection: { readyState: 1, send: data => packets.push(JSON.parse(data)), close: () => {}, terminate: () => {} },
   });
   await adapter.reload({ ...adapter.config, heartInterval: 10000 });
   await vi.advanceTimersByTimeAsync(10000);

@@ -1,0 +1,720 @@
+{
+  "date": "2026-12-13",
+  "timezone": "Asia/Shanghai",
+  "auditCommit": "74f757b895eff4795945bf1a49dc299970e939ae",
+  "version": "0.0.5",
+  "environment": {
+    "uid": 1000,
+    "publicPorts": 0,
+    "realQQ": false,
+    "arch": "x64",
+    "os": "Linux",
+    "isolated": true,
+    "node": "v20.20.2",
+    "pnpm": "9.15.9"
+  },
+  "checks": {
+    "changedFileEslint": "passed",
+    "frameworkBuild": "passed",
+    "shellBuild": "passed",
+    "workspaceTypecheck": "passed",
+    "gitDiffCheck": "passed",
+    "webuiBuild": "passed"
+  },
+  "fullSuite": {
+    "passed": 1412,
+    "total": 1416,
+    "failed": 0,
+    "skipped": 4
+  },
+  "m08Suite": {
+    "total": 103,
+    "passed": 103,
+    "configuration": 26,
+    "http": 34,
+    "websocketAndPrivate": 43,
+    "failed": 0,
+    "skipped": 0
+  },
+  "privateProtocol": "Unsupported enable rejected by schema and init; no invented action or transport",
+  "callbackPolicy": {
+    "redirect": "same-origin",
+    "maxResponseBytes": 1048576,
+    "deadlineMs": 30000
+  },
+  "maxHttpBodyBytes": 67108864,
+  "testedOverlaySha256": "e3798bbcfa5ddc397fd119aec961352a73d59a1d66f6d8d74be2818131091cb2",
+  "probeFiles": [
+    {
+      "path": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "sha256": "072dd68ba5e090e983783a2f25f6a81c597fa84ec114bcde05a0305e4daad598"
+    },
+    {
+      "path": "packages/napcat-test/m08HttpAudit.test.ts",
+      "sha256": "8ad5a9bfc5b201d59402cb2b7fcfdebc3409ff94f9331123f34a8f7442c8867a"
+    },
+    {
+      "path": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "sha256": "367cbde178ccd5f3bd388b6669c38e3d56b5105bc1fdfb059270ddbad62f85bd"
+    }
+  ],
+  "skippedCases": [
+    {
+      "file": "packages/napcat-test/groupAlbumCommentNative.test.ts",
+      "title": "do_group_album_comment native arguments passes native argument conversion (issue #1979)",
+      "status": "skipped"
+    },
+    {
+      "file": "packages/napcat-test/loaderPaths.test.ts",
+      "title": "loader paths Node batch uses the bundled runtime, forwards arguments and returns the exit code",
+      "status": "skipped"
+    },
+    {
+      "file": "packages/napcat-test/nativeServiceSignatures.test.ts",
+      "title": "matches Linux QQ native arities and converts active call fields",
+      "status": "skipped"
+    },
+    {
+      "file": "packages/napcat-test/projectUpdate.test.ts",
+      "title": "本项目发行更新 接受发行 runner 的实际 zip -q -r . 布局（需要现有 zip 工具）",
+      "status": "skipped"
+    }
+  ],
+  "probes": [
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C01 empty configuration supplies six disabled transport collections"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C02-core duplicate names across transport types are rejected"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C03-core duplicate names within a transport type are rejected"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C04-core--1 invalid listening port is rejected before opening sockets"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C04-core-65536 invalid listening port is rejected before opening sockets"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C04-core-3000.5 invalid listening port is rejected before opening sockets"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C02-webui duplicate names across transport types are rejected"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C03-webui duplicate names within a transport type are rejected"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C04-webui--1 invalid listening port is rejected before opening sockets"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C04-webui-65536 invalid listening port is rejected before opening sockets"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C04-webui-3000.5 invalid listening port is rejected before opening sockets"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C06 direct file loader rejects duplicate names before save and preserves prior data"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C07-core validates all listening transports and preserves ephemeral port zero"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C08-core rejects disabled duplicates and the internal manager name"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C07-webui validates all listening transports and preserves ephemeral port zero"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C08-webui rejects disabled duplicates and the internal manager name"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration validation C05 WebUI roundtrip preserves explicit reverse-WS certificate verification policy"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R01 independent named adapters remain registered"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R02 registration refuses silently overwriting a live adapter with the same name"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R03 moving same name httpServers -> websocketServers creates the requested transport"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R04 moving same name websocketServers -> httpServers creates the requested transport"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R07 cross-type swap closes both old listeners before opening either replacement"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R08 failed open removes and closes the failed manager entry"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R09 initial startup isolates a failing listener and keeps healthy transports available"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R05 disabling a transport removes its manager entry"
+    },
+    {
+      "file": "packages/napcat-test/m08ConfigAudit.test.mjs",
+      "status": "passed",
+      "title": "M08 configuration reload manager (transport stubs, real orchestration) R06 protocol close/init reload does not register native listeners twice"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H13 HTTP bind failure does not leave the adapter marked enabled"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H14 control: HTTP upgrade WebSocket rejects wrong token and preserves action echo"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H01 control: HTTP/SSE=false enforces header and query tokens"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H01 control: HTTP/SSE=true enforces header and query tokens"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H02 rejects unauthorized requests before parsing their malformed JSON body"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H03 rejects unauthorized streaming bodies without waiting for EOF"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H04 HTTP/SSE=false does not dispatch an unfinished request after close"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H04 HTTP/SSE=true does not dispatch an unfinished request after close"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP authentication and connection handling (real loopback) H12 enableCors=false does not grant cross-origin access"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 SSE connection and event cleanup (real loopback) H05 control: delivers an event and removes a disconnected subscriber"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 SSE connection and event cleanup (real loopback) H06 close ends SSE responses and clears their retained references"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP callback signing, completion and cancellation (real loopback) H07 control: signs the exact POST bytes and handles a successful quick response"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP callback signing, completion and cancellation (real loopback) H08 does not execute a delayed quick operation after the callback adapter closes"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP callback signing, completion and cancellation (real loopback) H09 close releases an in-flight callback whose peer never responds"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP callback signing, completion and cancellation (real loopback) H10 rejects a callback response that disconnects mid-body"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP callback signing, completion and cancellation (real loopback) H11 callbacks does not forward signed event bodies to a different redirect origin"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H15 upgrade authorization ignores malformed Host and rejects a wrong token"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H16 rejects excessive declared application/json body length before EOF"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H16 rejects excessive declared application/x-www-form-urlencoded body length before EOF"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H17 bounds chunked JSON body bytes without trusting Content-Length"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H18 preserves JSON5 without Content-Type, UTF-8 chunks, and URL encoded forms"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H19 CORS changes apply after reload without replacing the listener"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H20 HTTP close/open serves on the same adapter"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H20 HTTP disable/enable serves on the same adapter"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H21 callback url reload cancels responses from the preceding configuration"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H21 callback token reload cancels responses from the preceding configuration"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H22 callback deadline cancels a peer that never returns headers"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H23 same-origin redirect preserves signed callback body and quick operations"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H24 generic helper retains default cross-origin redirects and JSON/text responses"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H25 callback rejects oversized responses before executing quick operations"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP fix regressions (real loopback) H26 generic helper abort before dispatch does not create a request"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP reopen isolation H27 pending callback survives neither close/open nor subsequent healthy event"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP reopen isolation H27 pending callback survives neither disable/enable nor subsequent healthy event"
+    },
+    {
+      "file": "packages/napcat-test/m08HttpAudit.test.ts",
+      "status": "passed",
+      "title": "M08 HTTP reopen isolation H28 HTTP token reload closes authenticated Upgrade clients"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle accepts configured token via / {\"Authorization\":\"Bearer fixture-secret\"}"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle accepts configured token via /?access_token=fixture-secret {}"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle accepts configured token via /api/?access_token=fixture-secret {}"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle rejects invalid authorization before dispatch: / {}"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle rejects invalid authorization before dispatch: /?access_token=wrong {\"Authorization\":\"Bearer fixture-secret\"}"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle rejects invalid authorization before dispatch: / {\"Authorization\":\"Bearer wrong\"}"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle allows an explicitly empty token"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle keeps /api free of lifecycle, heartbeat and business events"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F01: direct reload disable/enable on the same adapter must restore its listener"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F02: malformed Host must reject a wrong token without throwing or dispatching"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F03: Host never participates in valid query-token authentication"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F04: concurrent close/open waits for teardown and releases the original port"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F05: an occupied port leaves the adapter disabled and permits a later retry"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F07: close/open during pending listen cannot revive or retain the old listener"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward WebSocket authorization and lifecycle WS-F06: token rotation closes existing sessions and requires the new token"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward action contracts on real sockets rejects malformed envelopes and unknown actions while preserving echo"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward action contracts on real sockets contains action exceptions and keeps the socket usable"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 forward action contracts on real sockets preserves echo on stream chunks and final responses"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse action contracts on real sockets rejects malformed envelopes and unknown actions while preserving echo"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse action contracts on real sockets contains action exceptions and keeps the socket usable"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse action contracts on real sockets preserves echo on stream chunks and final responses"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect sends authorization/identity headers, dynamic heartbeat and stops after close"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect reconnects after remote close and emits a fresh lifecycle"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect retries after handshake rejection and authenticates the next connection"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect WS-R01: an old close callback must not erase the replacement connection"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect WS-R02: a delayed response must not migrate to the next connection"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect WS-R03: a reply after explicit close must not leave an unhandled dispatch rejection"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket lifecycle and reconnect WS-R04: opening during reconnect must not leak a second heartbeat timer"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket resource and asynchronous dispatch regressions WS-R13: explicit close releases the local socket when the peer cannot answer a close handshake"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket resource and asynchronous dispatch regressions WS-R12: disable/enable restores a single reverse session with its lifecycle"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket resource and asynchronous dispatch regressions WS-R06: close cancels an already scheduled reconnect before a new open"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket resource and asynchronous dispatch regressions WS-R07: delayed stream chunks and their final response stay with the original socket"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket resource and asynchronous dispatch regressions WS-R08: the production message listener logs unexpected dispatch rejection and remains usable"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket resource and asynchronous dispatch regressions WS-R09: an immediate close during handshake leaves no owned socket or retry"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 private protocol action/event contract and implementation gaps wraps action success and ordinary exceptions without a real core"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 private protocol action/event contract and implementation gaps P01: private protocol rejects enable=true and never reports an unavailable transport as ready"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 private protocol action/event contract and implementation gaps P02: a void action must retain the required data key on the wire"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 private protocol action/event contract and implementation gaps P05: an unstringifiable thrown value must still become a failed action response"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 private protocol action/event contract and implementation gaps a concrete event can serialize public metadata without the core"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket configuration reload entry points WS-R05: token-only reload must authenticate a new handshake at the unchanged URL"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket configuration reload entry points WS-R01-reload: changing URL through reload must retain the new target connection"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket configuration reload entry points WS-R10: certificate-policy-only reload replaces the handshake in both directions"
+    },
+    {
+      "file": "packages/napcat-test/m08WsProtocolAudit.test.ts",
+      "status": "passed",
+      "title": "M08 reverse WebSocket configuration reload entry points WS-R11: non-handshake configuration updates retain the authenticated connection"
+    }
+  ],
+  "logs": [
+    {
+      "sha256": "ecde6b29b282c582c66efaad658e75fcf273f9c989c1f90a7b969c9bc812569b",
+      "file": "full-final.json"
+    },
+    {
+      "sha256": "39427d039f2b15a31e77f825dc7300f2959e915d43da8aec9213c968167f65bd",
+      "file": "typecheck-final.log"
+    },
+    {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "file": "lint-final.log"
+    },
+    {
+      "sha256": "fdae1964c4ee2a94d10d4b6edb5b5b9d716176978576545ea1a46aee7577a898",
+      "file": "build-webui.log"
+    },
+    {
+      "sha256": "e5e048c689680f81b031b351ca65b1e28bcae65d6ae0090ca421b6ace802add6",
+      "file": "build-shell.log"
+    },
+    {
+      "sha256": "2326618b9b01b62c039d7ed4ff20ae152768e6af2628a5b3d8bf24fa6906fdff",
+      "file": "build-framework.log"
+    }
+  ],
+  "limitations": [
+    "No real QQ/native session or browser E2E",
+    "No TLS/self-signed/proxy matrix",
+    "No Windows/macOS run",
+    "No long-duration or load test",
+    "Private protocol remains unavailable",
+    "Framework copy warnings for absent preload.cjs and renderer.js remain"
+  ],
+  "testedSourceFiles": [
+    {
+      "sha256": "b4a491c5ce032d42bd8d7830387ca4c593d282469bfeb98ea812ae26a236bbbe",
+      "path": "packages/napcat-common/src/request.ts"
+    },
+    {
+      "sha256": "f05e23c4be11154aabab567e7307859208e4283c015ebd3917203919e74ed9ff",
+      "path": "packages/napcat-core/helper/config-base.ts"
+    },
+    {
+      "sha256": "e01d42ecca24248d9303433c5e38dbe48939dc250a99980de047008b2244ead6",
+      "path": "packages/napcat-onebot/config/config.ts"
+    },
+    {
+      "sha256": "8ca404215e281d965c6427b2616f512948b98a15007816fa33ca2233f551ab2e",
+      "path": "packages/napcat-onebot/config/index.ts"
+    },
+    {
+      "sha256": "b2b35d59aa2a162673dd7843de5df51aefa9731f0f338844269408b4cedd60bf",
+      "path": "packages/napcat-onebot/index.ts"
+    },
+    {
+      "sha256": "48ab3925e82806162595e90d06cedfddfc6f17bec681c18c66a8098dcb28d606",
+      "path": "packages/napcat-onebot/network/http-client.ts"
+    },
+    {
+      "sha256": "2212cb56fdae7091852dad01cf8ffbc3151563f4988da6f2abc880736b9e788f",
+      "path": "packages/napcat-onebot/network/http-server-sse.ts"
+    },
+    {
+      "sha256": "b18c98bd859e6f2da9a2d13cea0630e636d35cd33dcece04368a92f4721c57ec",
+      "path": "packages/napcat-onebot/network/http-server.ts"
+    },
+    {
+      "sha256": "4b40a65a813ac4831032375f0e84ef69e9f0ef84d301c2617d58b8b42b9fa578",
+      "path": "packages/napcat-onebot/network/index.ts"
+    },
+    {
+      "sha256": "abc3882bb673b2fd185034fd31cbf22fa0582dc0e39298e2180b689ec40e09ed",
+      "path": "packages/napcat-onebot/network/websocket-client.ts"
+    },
+    {
+      "sha256": "e0a34f8a3cbb75e0773cc16d18a152f61b49df859e01455bf783e9318a382d42",
+      "path": "packages/napcat-onebot/network/websocket-server.ts"
+    },
+    {
+      "sha256": "480f2e520d455c9f7016c0eb2226fa93ab2f398f83e5b71a953b18da9720a99c",
+      "path": "packages/napcat-protocol/action/index.ts"
+    },
+    {
+      "sha256": "ffd23e495ddcbae4f6dc72193d6fa158577a2892fc0b5794cd295b7a68074f3c",
+      "path": "packages/napcat-protocol/config/config.ts"
+    },
+    {
+      "sha256": "cacf208defb24fca26820b081430184fe6f2dc8186c0a09c4de09fa12cf91365",
+      "path": "packages/napcat-protocol/index.ts"
+    },
+    {
+      "sha256": "072dd68ba5e090e983783a2f25f6a81c597fa84ec114bcde05a0305e4daad598",
+      "path": "packages/napcat-test/m08ConfigAudit.test.mjs"
+    },
+    {
+      "sha256": "8ad5a9bfc5b201d59402cb2b7fcfdebc3409ff94f9331123f34a8f7442c8867a",
+      "path": "packages/napcat-test/m08HttpAudit.test.ts"
+    },
+    {
+      "sha256": "367cbde178ccd5f3bd388b6669c38e3d56b5105bc1fdfb059270ddbad62f85bd",
+      "path": "packages/napcat-test/m08WsProtocolAudit.test.ts"
+    },
+    {
+      "sha256": "07b1e75064de4e811bea88412bd09aa805fa327a608e3f84a0e11ff2a072fbcc",
+      "path": "packages/napcat-test/onebotMessageEvents.test.mjs"
+    },
+    {
+      "sha256": "455a7d3b6ed218ad35c7de075d99c80d38224f35c3b4f8fd57c4f1313b2e3fbb",
+      "path": "packages/napcat-test/vitest.config.ts"
+    },
+    {
+      "sha256": "04fd2993fdec1ef3cd1d2e636ef12595ddb02f912118b8952b541fdc40bb6317",
+      "path": "packages/napcat-webui-backend/src/onebot/config.ts"
+    },
+    {
+      "sha256": "ede79a5a744d97856dbfd57e5416db0c57db3ebd1f73652383054104c1505eb4",
+      "path": "packages/napcat-common/src/network-config.ts"
+    }
+  ]
+}

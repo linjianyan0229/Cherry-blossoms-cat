@@ -47,6 +47,7 @@ import {
   NetworkAdapterConfig,
   OneBotConfig,
   OneBotConfigSchema,
+  loadConfig,
 } from './config/config';
 import { OB11Message } from './types';
 import { existsSync } from 'node:fs';
@@ -78,6 +79,10 @@ export class NapCatOneBot11Adapter {
   public apis: ApiListType;
   networkManager: OB11NetworkManager;
   actions: ActionMap;
+  private msgListenerRegistered = false;
+  private buddyListenerRegistered = false;
+  private groupListenerRegistered = false;
+  private groupReactListenerRegistered = false;
   private readonly bootTime = Date.now() / 1000;
   recallEventCache = new Map<string, NodeJS.Timeout>();
   private readonly reportedRecallEventCache = new Map<string, true>();
@@ -230,18 +235,42 @@ export class NapCatOneBot11Adapter {
       const prev = this.configLoader.configData;
       this.configLoader.save(newConfig);
       // this.context.logger.log(`OneBot11 配置更改：${JSON.stringify(prev)} -> ${JSON.stringify(newConfig)}`);
-      await this.reloadNetwork(prev, newConfig);
+      await this.reloadNetwork(prev, this.configLoader.configData);
     });
-    this.apis.GroupApi.registerParseGroupReactEventByCore().catch(e =>
-      this.context.logger.logError('注册群消息反应表情失败', e)
-    );
+    if (!this.groupReactListenerRegistered) {
+      this.groupReactListenerRegistered = true;
+      this.apis.GroupApi.registerParseGroupReactEventByCore().catch(e => {
+        this.groupReactListenerRegistered = false;
+        this.context.logger.logError('注册群消息反应表情失败', e);
+      });
+    }
   }
 
   private async reloadNetwork (prev: OneBotConfig, now: OneBotConfig): Promise<void> {
+    now = loadConfig(now);
     const prevLog = await this.creatOneBotLog(prev);
     const newLog = await this.creatOneBotLog(now);
     this.context.logger.log(`[Notice] [OneBot11] 配置变更前:\n${prevLog}`);
     this.context.logger.log(`[Notice] [OneBot11] 配置变更后:\n${newLog}`);
+
+    // Retire every removed, disabled or type-changed transport before opening replacements.
+    // This also permits ports to move between transport types in the same configuration save.
+    const transports = [
+      ['httpServers', OB11HttpServerAdapter],
+      ['httpClients', OB11HttpClientAdapter],
+      ['httpSseServers', OB11HttpSSEServerAdapter],
+      ['websocketServers', OB11WebSocketServerAdapter],
+      ['websocketClients', OB11WebSocketClientAdapter],
+    ] as const;
+    for (const [key, Adapter] of transports) {
+      for (const config of prev.network[key]) {
+        const current = this.networkManager.findSomeAdapter(config.name);
+        const next = now.network[key].find(item => item.name === config.name && item.enable);
+        if (current && (!next || current.constructor !== Adapter)) {
+          await this.networkManager.closeSomeAdapters([current]);
+        }
+      }
+    }
 
     await this.handleConfigChange(prev.network.httpServers, now.network.httpServers, OB11HttpServerAdapter);
     await this.handleConfigChange(prev.network.httpClients, now.network.httpClients, OB11HttpClientAdapter);
@@ -251,22 +280,12 @@ export class NapCatOneBot11Adapter {
   }
 
   private async handleConfigChange<CT extends NetworkAdapterConfig> (
-    prevConfig: NetworkAdapterConfig[],
+    _prevConfig: NetworkAdapterConfig[],
     nowConfig: NetworkAdapterConfig[],
     adapterClass: new (
       ...args: ConstructorParameters<typeof IOB11NetworkAdapter<CT>>
     ) => IOB11NetworkAdapter<CT>
   ): Promise<void> {
-    // 比较旧的在新的找不到的回收
-    for (const adapterConfig of prevConfig) {
-      const existingAdapter = nowConfig.find((e) => e.name === adapterConfig.name);
-      if (!existingAdapter) {
-        const existingAdapter = this.networkManager.findSomeAdapter(adapterConfig.name);
-        if (existingAdapter) {
-          await this.networkManager.closeSomeAdaterWhenOpen([existingAdapter]);
-        }
-      }
-    }
     // 通知新配置重载 删除关闭的 加入新开的
     for (const adapterConfig of nowConfig) {
       const existingAdapter = this.networkManager.findSomeAdapter(adapterConfig.name);
@@ -284,6 +303,7 @@ export class NapCatOneBot11Adapter {
   }
 
   private initMsgListener () {
+    if (this.msgListenerRegistered) return;
     const msgListener = new NodeIKernelMsgListener();
     msgListener.onRecvSysMsg = (msg) => {
       this.apis.MsgApi.parseSysMessage(msg)
@@ -430,9 +450,11 @@ export class NapCatOneBot11Adapter {
         .catch((e) => this.context.logger.logError('处理Bot掉线失败', e));
     };
     this.context.session.getMsgService().addKernelMsgListener(proxiedListenerOf(msgListener, this.context.logger));
+    this.msgListenerRegistered = true;
   }
 
   private initBuddyListener () {
+    if (this.buddyListenerRegistered) return;
     const buddyListener = new NodeIKernelBuddyListener();
 
     buddyListener.onBuddyReqChange = async (reqs) => {
@@ -459,9 +481,11 @@ export class NapCatOneBot11Adapter {
     this.context.session
       .getBuddyService()
       .addKernelBuddyListener(proxiedListenerOf(buddyListener, this.context.logger));
+    this.buddyListenerRegistered = true;
   }
 
   private initGroupListener () {
+    if (this.groupListenerRegistered) return;
     const groupListener = new NodeIKernelGroupListener();
 
     groupListener.onGroupNotifiesUpdated = async (_, notifies) => {
@@ -548,6 +572,7 @@ export class NapCatOneBot11Adapter {
     this.context.session
       .getGroupService()
       .addKernelGroupListener(proxiedListenerOf(groupListener, this.context.logger));
+    this.groupListenerRegistered = true;
   }
 
   private async emitMsg (message: RawMessage) {

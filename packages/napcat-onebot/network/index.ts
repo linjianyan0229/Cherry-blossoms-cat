@@ -16,7 +16,17 @@ export class OB11NetworkManager {
   adapters: Map<string, IOB11NetworkAdapter<NetworkAdapterConfig>> = new Map();
 
   async openAllAdapters () {
-    return Promise.all(Array.from(this.adapters.values()).map(adapter => adapter.open()));
+    // A failed listener must not prevent healthy transports and native listeners from starting.
+    return Promise.allSettled(Array.from(this.adapters.values()).map(async adapter => {
+      try {
+        await adapter.open();
+      } catch (error) {
+        this.adapters.delete(adapter.name);
+        adapter.logger.logError('[OneBot] 网络适配器启动失败: ' + adapter.name, error);
+        await adapter.close();
+        throw error;
+      }
+    }));
   }
 
   async emitEvent (event: OB11EmitEventContent) {
@@ -50,12 +60,21 @@ export class OB11NetworkManager {
   }
 
   registerAdapter<CT extends NetworkAdapterConfig> (adapter: IOB11NetworkAdapter<CT>) {
+    if (this.adapters.has(adapter.name)) {
+      throw new Error('网络适配器名称重复: ' + adapter.name);
+    }
     this.adapters.set(adapter.name, adapter);
   }
 
   async registerAdapterAndOpen<CT extends NetworkAdapterConfig> (adapter: IOB11NetworkAdapter<CT>) {
     this.registerAdapter(adapter);
-    await adapter.open();
+    try {
+      await adapter.open();
+    } catch (error) {
+      this.adapters.delete(adapter.name);
+      await adapter.close();
+      throw error;
+    }
   }
 
   async closeSomeAdapters<CT extends NetworkAdapterConfig> (adaptersToClose: IOB11NetworkAdapter<CT>[]) {

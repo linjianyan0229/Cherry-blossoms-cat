@@ -23,14 +23,20 @@ export abstract class BaseAction<PayloadType = unknown, ReturnType = unknown> {
       return {
         status: 'ok',
         retcode: 0,
-        data: result,
+        data: result ?? null,
       };
     } catch (e) {
+      let message = 'Unknown error';
+      try {
+        message = e instanceof Error ? e.message : String(e);
+      } catch {
+        // A thrown value need not implement a usable string conversion.
+      }
       return {
         status: 'failed',
         retcode: -1,
         data: null,
-        message: e instanceof Error ? e.message : String(e),
+        message,
       };
     }
   }

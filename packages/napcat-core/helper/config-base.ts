@@ -24,6 +24,9 @@ export abstract class ConfigBase<T> {
     this.read();
   }
 
+  // Subclasses can validate relationships not expressible in the field schema.
+  protected validateConfig (_data: T): void {}
+
   getConfigPath (pathName?: string): string {
     const filename = pathName ? `${this.name}_${pathName}.json` : `${this.name}.json`;
     return path.join(this.configPath, filename);
@@ -50,6 +53,7 @@ export abstract class ConfigBase<T> {
       if (!this.validate.Check(data)) {
         throw new Error([...this.validate.Errors(data)].map(e => e.message).join(', '));
       }
+      this.validateConfig(data as T);
       this.configData = data as T;
       this.core.context.logger.logDebug(`[Core] [Config] 配置文件${configPath}加载`, this.configData);
       return this.configData;
@@ -66,6 +70,7 @@ export abstract class ConfigBase<T> {
     if (!this.validate.Check(data)) {
       throw new Error([...this.validate.Errors(data)].map(e => e.message).join(', '));
     }
+    this.validateConfig(data as T);
     this.configData = data as T;
     try {
       fs.writeFileSync(configPath, JSON.stringify(this.configData, null, 2));

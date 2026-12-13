@@ -15,6 +15,7 @@ export default defineConfig({
       '@/napcat-core': resolve(__dirname, '../napcat-core'),
       'napcat-core': resolve(__dirname, '../napcat-core'),
       '@/napcat-onebot': resolve(__dirname, '../napcat-onebot'),
+      '@/napcat-protocol': resolve(__dirname, '../napcat-protocol'),
       '@/napcat-shell': resolve(__dirname, '../napcat-shell'),
       '@/napcat-webui-backend': resolve(__dirname, '../napcat-webui-backend'),
       'napcat-protobuf': resolve(__dirname, '../napcat-protobuf/NapProto.ts'),

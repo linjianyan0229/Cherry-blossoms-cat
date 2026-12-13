@@ -1,10 +1,11 @@
 import { Type, Static } from '@sinclair/typebox';
 import { TypeCompiler } from '@sinclair/typebox/compiler';
 import { Value } from '@sinclair/typebox/value';
+import { validateOneBotNetworkNames } from 'napcat-common/src/network-config';
 const HttpServerConfigSchema = Type.Object({
   name: Type.String({ default: 'http-server' }),
   enable: Type.Boolean({ default: false }),
-  port: Type.Number({ default: 3000 }),
+  port: Type.Number({ minimum: 0, maximum: 65535, multipleOf: 1, default: 3000 }),
   host: Type.String({ default: '127.0.0.1' }),
   enableCors: Type.Boolean({ default: true }),
   enableWebsocket: Type.Boolean({ default: false }),
@@ -16,7 +17,7 @@ const HttpServerConfigSchema = Type.Object({
 const HttpSseServerConfigSchema = Type.Object({
   name: Type.String({ default: 'http-sse-server' }),
   enable: Type.Boolean({ default: false }),
-  port: Type.Number({ default: 3000 }),
+  port: Type.Number({ minimum: 0, maximum: 65535, multipleOf: 1, default: 3000 }),
   host: Type.String({ default: '127.0.0.1' }),
   enableCors: Type.Boolean({ default: true }),
   enableWebsocket: Type.Boolean({ default: false }),
@@ -40,7 +41,7 @@ const WebsocketServerConfigSchema = Type.Object({
   name: Type.String({ default: 'websocket-server' }),
   enable: Type.Boolean({ default: false }),
   host: Type.String({ default: '127.0.0.1' }),
-  port: Type.Number({ default: 3001 }),
+  port: Type.Number({ minimum: 0, maximum: 65535, multipleOf: 1, default: 3001 }),
   messagePostFormat: Type.String({ default: 'array' }),
   reportSelfMessage: Type.Boolean({ default: false }),
   token: Type.String({ default: '' }),
@@ -59,6 +60,7 @@ const WebsocketClientConfigSchema = Type.Object({
   token: Type.String({ default: '' }),
   debug: Type.Boolean({ default: false }),
   heartInterval: Type.Number({ default: 30000 }),
+  verifyCertificate: Type.Optional(Type.Boolean({ default: true })),
 });
 
 const PluginConfigSchema = Type.Object({
@@ -117,5 +119,6 @@ export function loadConfig (config: Partial<OneBotConfig>): OneBotConfig {
     const errorMsg = [...validate.Errors(data)].map(e => e.message).join(', ');
     throw new Error(errorMsg);
   }
+  validateOneBotNetworkNames(data as OneBotConfig);
   return data as OneBotConfig;
 }

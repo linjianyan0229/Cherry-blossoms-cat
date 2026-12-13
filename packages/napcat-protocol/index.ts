@@ -78,17 +78,7 @@ export class NapCatProtocolAdapter {
       return;
     }
 
-    const selfInfo = this.core.selfInfo;
-    const serviceInfo = await this.createProtocolLog(config);
-    this.context.logger.log(`[Notice] ${serviceInfo}`);
-
-    // 注册网络适配器
-    // 这里可以根据配置注册不同的网络适配器
-    // 例如: WebSocket Server, WebSocket Client, HTTP Server 等
-
-    await this.networkManager.openAllAdapters();
-
-    this.context.logger.log(`[NapCat Protocol] 初始化完成，Bot: ${selfInfo.uin}`);
+    throw new Error('NapCat 私有协议尚未实现，暂不支持启用');
   }
 
   async close () {

@@ -44,7 +44,7 @@ const NetworkConfigSchema = Type.Object({
 
 // NapCat Protocol 主配置 - 默认关闭
 export const NapCatProtocolConfigSchema = Type.Object({
-  enable: Type.Boolean({ default: false }), // 默认关闭
+  enable: Type.Literal(false, { default: false, description: 'NapCat 私有协议尚未实现，暂不支持启用' }),
   network: NetworkConfigSchema,
 });
 
