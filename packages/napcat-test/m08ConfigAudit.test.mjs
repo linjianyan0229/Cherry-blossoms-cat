@@ -2,6 +2,10 @@
 // Run only in the designated remote disposable container.
 import '../napcat-onebot/action/stream/StreamBasic';
 import { describe, expect, test, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { OB11ConfigLoader, OneBotConfigSchema } from '../napcat-onebot/config';
 import { loadConfig } from '../napcat-onebot/config/config';
 import { loadConfig as loadWebUiConfig } from '../napcat-webui-backend/src/onebot/config';
 import { OB11NetworkManager } from '../napcat-onebot/network';
@@ -82,6 +86,40 @@ describe('M08 configuration validation', () => {
     }
   }
 
+  test('C06 direct file loader rejects duplicate names before save and preserves prior data', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'm08-config-'));
+    const core = { selfInfo: { uin: '42' }, context: { logger: { logDebug: vi.fn(), logError: vi.fn() } } };
+    try {
+      const loader = new OB11ConfigLoader(core, directory, OneBotConfigSchema);
+      const before = readFileSync(loader.getConfigPath('42'), 'utf8');
+      const invalid = { network: { httpServers: [{ name: 'duplicate' }, { name: 'duplicate' }] } };
+      expect(() => loader.save(invalid)).toThrow(/重复/);
+      expect(readFileSync(loader.getConfigPath('42'), 'utf8')).toBe(before);
+      expect(loader.configData.network.httpServers).toEqual([]);
+      writeFileSync(loader.getConfigPath('42'), JSON.stringify(invalid));
+      loader.read();
+      expect(core.context.logger.logError).toHaveBeenCalled();
+      expect(loader.configData.network.httpServers).toEqual([]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  for (const [suffix, parse] of [['core', loadConfig], ['webui', loadWebUiConfig]]) {
+    test('C07-' + suffix + ' validates all listening transports and preserves ephemeral port zero', () => {
+      for (const type of ['httpServers', 'httpSseServers', 'websocketServers']) {
+        for (const port of [-1, 65536, 3000.5]) {
+          expect(() => parse({ network: { [type]: [{ port }] } })).toThrow();
+        }
+        expect(parse({ network: { [type]: [{ port: 0 }] } }).network[type][0].port).toBe(0);
+      }
+    });
+    test('C08-' + suffix + ' rejects disabled duplicates and the internal manager name', () => {
+      expect(() => parse({ network: { httpServers: [{ name: 'same' }, { name: 'same' }] } })).toThrow();
+      expect(() => parse({ network: { httpServers: [{ name: 'plugin_manager' }] } })).toThrow(/保留/);
+    });
+  }
+
   test('C05 WebUI roundtrip preserves explicit reverse-WS certificate verification policy', () => {
     const direct = loadConfig({ network: { websocketClients: [{ enable: true, verifyCertificate: false }] } });
     expect(direct.network.websocketClients[0].verifyCertificate).toBe(false);
@@ -134,6 +172,63 @@ describe('M08 configuration reload manager (transport stubs, real orchestration)
     });
   }
 
+  test('R07 cross-type swap closes both old listeners before opening either replacement', async () => {
+    const ob = harness();
+    const prev = loadConfig({
+      network: {
+        httpServers: [{ name: 'first', enable: true, port: 3010 }],
+        websocketServers: [{ name: 'second', enable: true, port: 3011 }],
+      },
+    });
+    const now = loadConfig({
+      network: {
+        httpServers: [{ name: 'second', enable: true, port: 3011 }],
+        websocketServers: [{ name: 'first', enable: true, port: 3010 }],
+      },
+    });
+    const first = new fixtures.Http('first', prev.network.httpServers[0]);
+    const second = new fixtures.Ws('second', prev.network.websocketServers[0]);
+    first.open(); second.open();
+    ob.networkManager.registerAdapter(first); ob.networkManager.registerAdapter(second);
+    const register = vi.spyOn(ob.networkManager, 'registerAdapterAndOpen');
+    register.mockImplementation(async (adapter) => {
+      expect([first.isActive, second.isActive]).toEqual([false, false]);
+      ob.networkManager.registerAdapter(adapter);
+      await adapter.open();
+    });
+    await ob.reloadNetwork(prev, now);
+    expect(ob.networkManager.findSomeAdapter('first')).toBeInstanceOf(fixtures.Ws);
+    expect(ob.networkManager.findSomeAdapter('second')).toBeInstanceOf(fixtures.Http);
+  });
+
+  test('R08 failed open removes and closes the failed manager entry', async () => {
+    const manager = new OB11NetworkManager();
+    const adapter = new fixtures.Http('broken', {});
+    adapter.open = vi.fn(async () => { throw new Error('bind failed'); });
+    adapter.close = vi.fn();
+    await expect(manager.registerAdapterAndOpen(adapter)).rejects.toThrow('bind failed');
+    expect(manager.findSomeAdapter('broken')).toBeUndefined();
+    expect(adapter.close).toHaveBeenCalledOnce();
+  });
+
+  test('R09 initial startup isolates a failing listener and keeps healthy transports available', async () => {
+    const manager = new OB11NetworkManager();
+    const broken = new fixtures.Http('broken', {});
+    broken.open = vi.fn(async () => { throw new Error('occupied'); });
+    broken.close = vi.fn();
+    broken.logger = { logError: vi.fn() };
+    const healthy = new fixtures.Ws('healthy', {});
+    manager.registerAdapter(broken);
+    manager.registerAdapter(healthy);
+    await expect(manager.openAllAdapters()).resolves.toMatchObject([{ status: 'rejected' }, { status: 'fulfilled' }]);
+    expect(manager.findSomeAdapter('broken')).toBeUndefined();
+    expect(broken.close).toHaveBeenCalledOnce();
+    expect(broken.logger.logError).toHaveBeenCalledOnce();
+    expect(manager.findSomeAdapter('healthy')).toBe(healthy);
+    expect(healthy.isActive).toBe(true);
+    await manager.closeAllAdapters();
+  });
+
   test('R05 disabling a transport removes its manager entry', async () => {
     const ob = harness();
     const prev = loadConfig({ network: { httpServers: [{ name: 'disable', enable: true }] } });
@@ -173,10 +268,11 @@ describe('M08 configuration reload manager (transport stubs, real orchestration)
       context: ob.context,
     };
     ob.configLoader = { configData: loadConfig({}) };
-    ob.apis = { GroupApi: { registerParseGroupReactEventByCore: async () => {} } };
+    ob.apis = { GroupApi: { registerParseGroupReactEventByCore: vi.fn(async () => {}) } };
     await ob.InitOneBot();
     await ob.networkManager.closeAllAdapters();
     await ob.InitOneBot();
     expect([addMsg.mock.calls.length, addBuddy.mock.calls.length, addGroup.mock.calls.length]).toEqual([1, 1, 1]);
+    expect(ob.apis.GroupApi.registerParseGroupReactEventByCore).toHaveBeenCalledOnce();
   });
 });

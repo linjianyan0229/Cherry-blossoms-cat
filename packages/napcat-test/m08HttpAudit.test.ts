@@ -1,6 +1,6 @@
 // M08, baseline a594358. Run only in the designated remote disposable container:
 // pnpm --filter napcat-test exec vitest run m08HttpAudit.test.ts
-// Ordinary failing assertions are intentional audit findings, not test.fails/skip.
+// Original audit assertions are retained as regressions for the M08 fixes.
 // StreamBasic must precede OneBotAction because their imports form a cycle.
 import '../napcat-onebot/action/stream/StreamBasic';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -12,6 +12,7 @@ import { OB11HttpServerAdapter } from '../napcat-onebot/network/http-server';
 import { OB11HttpSSEServerAdapter } from '../napcat-onebot/network/http-server-sse';
 import { OB11HttpClientAdapter } from '../napcat-onebot/network/http-client';
 import type { HttpClientConfig, HttpServerConfig } from '../napcat-onebot/config/config';
+import { RequestUtil } from 'napcat-common/src/request';
 
 // Do not importActual the network barrel: its reexports load unrelated WS adapters.
 // Factories are hoisted and must not capture ordinary top-level fixture variables.
@@ -109,12 +110,12 @@ async function serveAdapter (sse = false, overrides: Partial<HttpServerConfig> =
     debug: false,
     ...overrides,
   };
-  const handle = vi.fn(async () => ({ status: 'ok', retcode: 0, data: { synthetic: true } }));
+  const handle = vi.fn(async (_params: unknown) => ({ status: 'ok', retcode: 0, data: { synthetic: true } }));
   const websocketHandle = vi.fn(async (params: unknown, echo: unknown) => ({ status: 'ok', retcode: 0, data: params, echo }));
   const actions = new Map([['m08_probe', { handle, websocketHandle, useStream: false }]]);
   const Adapter = sse ? OB11HttpSSEServerAdapter : OB11HttpServerAdapter;
   const adapter = new Adapter(config.name, config, coreFixture() as never, {} as never, actions as never);
-  adapter.open();
+  await adapter.open();
   const server = (adapter as unknown as { server: Server }).server;
   if (!server) throw new Error('M08 adapter did not create its HTTP server');
   watchServer(server);
@@ -225,12 +226,14 @@ describe('M08 HTTP authentication and connection handling (real loopback)', () =
       debug: false,
     };
     const adapter = new OB11HttpServerAdapter(config.name, config, coreFixture() as never, {} as never, new Map() as never);
-    adapter.open();
+    const opening = adapter.open();
+    const rejected = expect(opening).rejects.toMatchObject({ code: 'EADDRINUSE' });
     const server = (adapter as unknown as { server: Server }).server;
     const productionErrorListeners = server.listenerCount('error');
     const error = await bounded(new Promise<NodeJS.ErrnoException>(resolve => server.once('error', resolve)));
     cleanups.push(async () => { await adapter.close(); });
     expect(error.code).toBe('EADDRINUSE');
+    await rejected;
     expect.soft(productionErrorListeners, 'an asynchronous bind error needs a product handler').toBeGreaterThan(0);
     expect.soft(adapter.isEnable).toBe(false);
   });
@@ -288,23 +291,10 @@ describe('M08 HTTP authentication and connection handling (real loopback)', () =
 
   test('H03 rejects unauthorized streaming bodies without waiting for EOF', async () => {
     const f = await serveAdapter();
-    const consumed = deferred<void>();
-    // Bound the probe itself to 256 KiB. The absence of a product size limit is
-    // established statically at http-server.ts:94-100, not by exhausting memory.
-    const prefix = '{"padding":"' + 'x'.repeat(256 * 1024);
-    const expectedBytes = Buffer.byteLength(prefix);
-    let receivedBytes = 0;
-    f.server.once('request', (req) => {
-      req.on('data', (chunk: Buffer) => {
-        receivedBytes += chunk.length;
-        if (receivedBytes >= expectedBytes) consumed.resolve();
-      });
-    });
-    const call = beginRequest(`${f.url}/m08_probe`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-    call.request.write(prefix);
-    await bounded(consumed.promise);
+    // No EOF is sent before observing rejection. Authorization needs headers only.
+    const call = beginRequest(f.url + '/m08_probe', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    call.request.write('{"padding":"');
     const outcome = await observe(call.headers.then(response => response.statusCode));
-    // Finish the capped body before asserting so failing audits release the socket.
     call.request.end('"}');
     await textResponse(await bounded(call.headers));
     expect(f.handle).not.toHaveBeenCalled();
@@ -450,7 +440,7 @@ describe('M08 HTTP callback signing, completion and cancellation (real loopback)
     expect(await observe(task)).toBe('rejected');
   });
 
-  test('H11 POLICY PENDING: does not forward signed event bodies to a different redirect origin', async () => {
+  test('H11 callbacks does not forward signed event bodies to a different redirect origin', async () => {
     let forwardedBody: string | undefined;
     let forwardedSignature: string | undefined;
     const target = await serveCallback((req, res) => {
@@ -470,9 +460,230 @@ describe('M08 HTTP callback signing, completion and cancellation (real loopback)
     const f = callbackAdapter(source.url);
     await bounded(f.adapter.emitEventAsync(EVENT as never).catch(() => {}));
     // Different loopback ports are different origins; no real external endpoint is used.
-    // The behavior is reproducible; whether cross-origin redirects are allowed is a policy decision.
+    // Callback policy is same-origin-only; generic helper callers remain opt-in.
     expect.soft(forwardedBody).toBeUndefined();
     expect.soft(forwardedSignature).toBeUndefined();
     expect.soft(f.handleQuickOperation).not.toHaveBeenCalled();
+  });
+});
+
+describe('M08 HTTP fix regressions (real loopback)', () => {
+  test('H15 upgrade authorization ignores malformed Host and rejects a wrong token', async () => {
+    const f = await serveAdapter(false, { enableWebsocket: true });
+    const socket = new WebSocket(f.url.replace('http:', 'ws:') + '/api', {
+      headers: { Host: '[', Authorization: 'Bearer wrong' },
+    });
+    const packets: unknown[] = [];
+    socket.on('message', data => packets.push(JSON.parse(data.toString())));
+    socket.on('error', () => {});
+    cleanups.push(() => socket.terminate());
+    await bounded(new Promise<void>(resolve => socket.once('close', () => resolve())));
+    expect(packets).toContainEqual(expect.objectContaining({ status: 'failed', retcode: 1403 }));
+    expect(f.websocketHandle).not.toHaveBeenCalled();
+  });
+
+  test.each(['application/json', 'application/x-www-form-urlencoded'])('H16 rejects excessive declared %s body length before EOF', async (contentType) => {
+    const f = await serveAdapter();
+    const call = beginRequest(f.url + '/m08_probe', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': contentType, 'Content-Length': 64 * 1024 * 1024 + 1 },
+    });
+    call.request.flushHeaders();
+    const response = await bounded(call.headers);
+    expect(response.statusCode).toBe(413);
+    await textResponse(response);
+    expect(f.handle).not.toHaveBeenCalled();
+  });
+
+  test('H17 bounds chunked JSON body bytes without trusting Content-Length', async () => {
+    // Reduce the class limit only in this fixture, exercising the real collector
+    // with 2 KiB rather than allocating a production-sized media upload.
+    const limits = OB11HttpServerAdapter as unknown as { maxBodyBytes: number };
+    const originalLimit = limits.maxBodyBytes;
+    limits.maxBodyBytes = 1024;
+    cleanups.push(() => { limits.maxBodyBytes = originalLimit; });
+    const f = await serveAdapter();
+    const call = beginRequest(f.url + '/m08_probe', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN },
+    });
+    call.request.write('{"padding":"' + 'x'.repeat(2048));
+    const response = await bounded(call.headers);
+    expect(response.statusCode).toBe(413);
+    await textResponse(response);
+    expect(f.handle).not.toHaveBeenCalled();
+  });
+
+  test('H18 preserves JSON5 without Content-Type, UTF-8 chunks, and URL encoded forms', async () => {
+    const f = await serveAdapter();
+    const call = beginRequest(f.url + '/m08_probe', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN } });
+    const bytes = Buffer.from("{message:'中文',}");
+    const split = bytes.indexOf(Buffer.from('中')) + 1;
+    call.request.write(bytes.subarray(0, split));
+    call.request.end(bytes.subarray(split));
+    const response = await bounded(call.headers);
+    expect(response.statusCode).toBe(200);
+    await textResponse(response);
+    expect(f.handle.mock.calls[0]?.[0]).toMatchObject({ message: '中文' });
+
+    const form = beginRequest(f.url + '/m08_probe', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+    form.request.end('message=%E4%B8%AD%E6%96%87');
+    await textResponse(await bounded(form.headers));
+    expect(f.handle.mock.calls[1]?.[0]).toMatchObject({ message: '中文' });
+  });
+
+  test('H19 CORS changes apply after reload without replacing the listener', async () => {
+    const f = await serveAdapter(false, { enableCors: false });
+    const headers = { Authorization: 'Bearer ' + TOKEN, Origin: 'https://m08-origin.invalid' };
+    expect((await get(f.url + '/m08_probe', headers)).headers['access-control-allow-origin']).toBeUndefined();
+    await f.adapter.reload({ ...f.adapter.config, enableCors: true });
+    expect((await get(f.url + '/m08_probe', headers)).headers['access-control-allow-origin']).toBe('*');
+    await f.adapter.reload({ ...f.adapter.config, enableCors: false });
+    expect((await get(f.url + '/m08_probe', headers)).headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  test.each(['close/open', 'disable/enable'])('H20 HTTP %s serves on the same adapter', async (mode) => {
+    const f = await serveAdapter();
+    if (mode === 'close/open') {
+      await f.adapter.close();
+      await f.adapter.open();
+    } else {
+      await f.adapter.reload({ ...f.adapter.config, enable: false });
+      expect(f.adapter.isEnable).toBe(false);
+      await f.adapter.reload({ ...f.adapter.config, enable: true });
+    }
+    const server = (f.adapter as unknown as { server: Server }).server;
+    watchServer(server);
+    cleanups.push(() => f.adapter.close());
+    expect(f.adapter.isEnable).toBe(true);
+    expect((await get(await listening(server) + '/m08_probe', { Authorization: 'Bearer ' + TOKEN })).status).toBe(200);
+    expect(f.handle).toHaveBeenCalledOnce();
+  });
+
+  test.each(['url', 'token'] as const)('H21 callback %s reload cancels responses from the preceding configuration', async (field) => {
+    const accepted = deferred<ServerResponse>();
+    const server = await serveCallback((req, res) => { req.resume(); req.once('end', () => accepted.resolve(res)); });
+    const f = callbackAdapter(server.url);
+    const task = f.adapter.emitEventAsync(EVENT as never);
+    const response = await bounded(accepted.promise);
+    await f.adapter.reload({ ...f.adapter.config, [field]: field === 'url' ? server.url + '/updated' : 'new-token' });
+    response.end('{"reply":"old configuration"}');
+    await bounded(task);
+    expect(f.handleQuickOperation).not.toHaveBeenCalled();
+    expect(f.adapter.isEnable).toBe(true);
+  });
+
+  test('H22 callback deadline cancels a peer that never returns headers', async () => {
+    const accepted = deferred<ServerResponse>();
+    const server = await serveCallback((req, res) => { req.resume(); req.once('end', () => accepted.resolve(res)); });
+    const f = callbackAdapter(server.url);
+    const nativeSetTimeout = globalThis.setTimeout;
+    const timeout = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: (...args: any[]) => void, ms?: number, ...args: any[]) => {
+      return nativeSetTimeout(handler, ms === 30000 ? 100 : ms, ...args);
+    }) as typeof setTimeout);
+    const task = f.adapter.emitEventAsync(EVENT as never);
+    const outcome = task.then(() => 'fulfilled', (error: Error) => error.message);
+    const response = await bounded(accepted.promise);
+    const socket = response.socket!;
+    const closed = new Promise<void>(resolve => socket.once('close', () => resolve()));
+    expect(await bounded(outcome)).toBe('HTTP request timed out');
+    await bounded(closed);
+    expect(timeout.mock.calls.some(call => call[1] === 30000)).toBe(true);
+    expect(f.handleQuickOperation).not.toHaveBeenCalled();
+  });
+
+  test('H23 same-origin redirect preserves signed callback body and quick operations', async () => {
+    const seen: Array<{ body: string; signature: string | undefined }> = [];
+    const server = await serveCallback((req, res) => {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.once('end', () => {
+        seen.push({ body, signature: req.headers['x-signature'] as string | undefined });
+        if (req.url === '/') {
+          res.writeHead(307, { Location: '/final' });
+          res.end();
+        } else {
+          res.end('{"reply":"same origin"}');
+        }
+      });
+    });
+    const f = callbackAdapter(server.url);
+    await bounded(f.adapter.emitEventAsync(EVENT as never));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual(seen[0]);
+    expect(f.handleQuickOperation).toHaveBeenCalledExactlyOnceWith(EVENT, { reply: 'same origin' });
+  });
+
+  test('H24 generic helper retains default cross-origin redirects and JSON/text responses', async () => {
+    const target = await serveCallback((req, res) => { req.resume(); req.once('end', () => res.end('{"fixture":true}')); });
+    const source = await serveCallback((req, res) => { req.resume(); req.once('end', () => { res.writeHead(302, { Location: target.url }); res.end(); }); });
+    expect(await bounded(RequestUtil.HttpGetJson(source.url))).toEqual({ fixture: true });
+    expect(await bounded(RequestUtil.HttpGetText(source.url))).toBe('{"fixture":true}');
+  });
+
+  test('H25 callback rejects oversized responses before executing quick operations', async () => {
+    const server = await serveCallback((req, res) => {
+      req.resume();
+      req.once('end', () => res.end(JSON.stringify({ reply: 'x'.repeat(1024 * 1024) })));
+    });
+    const f = callbackAdapter(server.url);
+    await expect(bounded(f.adapter.emitEventAsync(EVENT as never))).rejects.toThrow('HTTP response exceeds size limit');
+    expect(f.handleQuickOperation).not.toHaveBeenCalled();
+  });
+
+  test('H26 generic helper abort before dispatch does not create a request', async () => {
+    const requestSpy = vi.spyOn(http, 'request');
+    const controller = new AbortController();
+    controller.abort();
+    await expect(RequestUtil.HttpGetText('http://127.0.0.1:1', 'GET', undefined, {}, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(requestSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('M08 HTTP reopen isolation', () => {
+  test.each(['close/open', 'disable/enable'])('H27 pending callback survives neither %s nor subsequent healthy event', async (mode) => {
+    const first = deferred<ServerResponse>();
+    let requests = 0;
+    const server = await serveCallback((req, res) => {
+      req.resume();
+      req.once('end', () => {
+        if (++requests === 1) first.resolve(res);
+        else res.end('{"reply":"new generation"}');
+      });
+    });
+    const f = callbackAdapter(server.url);
+    const oldTask = f.adapter.emitEventAsync(EVENT as never);
+    const oldResponse = await bounded(first.promise);
+    if (mode === 'close/open') {
+      f.adapter.close();
+      f.adapter.open();
+    } else {
+      await f.adapter.reload({ ...f.adapter.config, enable: false });
+      await f.adapter.reload({ ...f.adapter.config, enable: true });
+    }
+    oldResponse.end('{"reply":"old generation"}');
+    await bounded(oldTask);
+    expect(f.handleQuickOperation).not.toHaveBeenCalled();
+    await bounded(f.adapter.emitEventAsync(EVENT as never));
+    expect(f.handleQuickOperation).toHaveBeenCalledExactlyOnceWith(EVENT, { reply: 'new generation' });
+  });
+
+  test('H28 HTTP token reload closes authenticated Upgrade clients', async () => {
+    const f = await serveAdapter(false, { enableWebsocket: true });
+    const socket = new WebSocket(f.url.replace('http:', 'ws:') + '/api', { headers: { Authorization: 'Bearer ' + TOKEN } });
+    socket.on('error', () => {});
+    cleanups.push(() => socket.terminate());
+    await bounded(new Promise<void>((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); }));
+    const closed = new Promise<void>(resolve => socket.once('close', () => resolve()));
+    await f.adapter.reload({ ...f.adapter.config, token: 'updated-token' });
+    await bounded(closed);
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    const server = (f.adapter as unknown as { server: Server }).server;
+    watchServer(server);
+    cleanups.push(() => f.adapter.close());
+    const url = await listening(server);
+    expect((await get(url + '/m08_probe', { Authorization: 'Bearer ' + TOKEN })).status).toBe(403);
+    expect((await get(url + '/m08_probe', { Authorization: 'Bearer updated-token' })).status).toBe(200);
   });
 });
