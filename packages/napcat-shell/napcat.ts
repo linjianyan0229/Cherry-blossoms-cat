@@ -57,7 +57,8 @@ if (!ENV.isWorkerProcess && !ENV.isMultiProcessDisabled) {
 let processManager: IProcessManager | null = null;
 let currentWorker: IWorkerProcess | null = null;
 let isElectron = false;
-let isRestarting = false;
+let pendingRestart: Promise<void> | null = null;
+let retiringWorker: IWorkerProcess | null = null;
 let isShuttingDown = false;
 
 // 进程崩溃保护：记录最近的异常退出时间戳
@@ -81,135 +82,61 @@ function getWorkerScriptPath (): string {
     : path.join(__dirname, 'napcat.js');
 }
 
-/**
- * 检查进程是否存在
- */
-function isProcessAlive (pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 强制终止进程
- */
-function forceKillProcess (pid: number): void {
-  try {
-    process.kill(pid, 'SIGKILL');
-  } catch (error) {
-    // SIGKILL 失败，在 Windows 上使用 taskkill 兜底
-    if (process.platform === 'win32') {
-      try {
-        require('child_process').execSync(`taskkill /F /PID ${pid}`, { stdio: 'ignore' });
-      } catch {
-        logger.logError(`[NapCat] [Process] 强制终止进程失败: PID ${pid}`);
-      }
-    } else {
-      logger.logError('[NapCat] [Process] 强制终止进程失败:', error);
-    }
-  }
-}
-
-/**
- * 清理进程树中的残留子进程（Electron 模式专用）
- * 排除当前主进程和新 worker 进程
- */
-async function cleanupOrphanedProcesses (excludePids: number[]): Promise<void> {
-  if (!isElectron) return;
-
-  try {
-    // 使用 Electron 的 app.getAppMetrics() 获取所有相关进程
-    // @ts-ignore - electron 运行时存在但类型声明可能缺失
-    const electron = await import('electron');
-    if (electron.app && typeof electron.app.getAppMetrics === 'function') {
-      const metrics = electron.app.getAppMetrics();
-      const mainPid = process.pid;
-
-      for (const metric of metrics) {
-        const pid = metric.pid;
-        // 排除主进程、新 worker 进程和明确排除的 PID
-        if (pid === mainPid || excludePids.includes(pid)) {
-          continue;
-        }
-        // 尝试终止残留进程
-        try {
-          process.kill(pid, 'SIGTERM');
-          logger.log(`[NapCat] [Process] 已清理残留进程: PID ${pid} (${metric.type})`);
-        } catch {
-          // 进程可能已经不存在，忽略错误
-        }
-      }
-    }
-  } catch (error) {
-    // Electron API 不可用或出错，静默忽略
-    logger.logDebug?.('[NapCat] [Process] 清理残留进程时出错:', error);
-  }
-}
-
-/**
- * 重启 Worker 进程
- */
-export async function restartWorker (secretKey?: string, port?: number): Promise<void> {
-  isRestarting = true;
-
-  if (!currentWorker) {
-    logger.logWarn('[NapCat] [Process] 没有运行中的Worker进程');
-    await startWorker(false);
-    isRestarting = false;
-    return;
-  }
-
-  const workerPid = currentWorker.pid;
-
-  // 1. 通知旧进程准备重启（旧进程会自行退出）
-  currentWorker.postMessage({ type: 'restart-prepare' });
-
-  // 2. 等待进程退出（最多 5 秒，给更多时间让进程自行清理）
-  await new Promise<void>((resolve) => {
-    const timeout = setTimeout(() => {
-      logger.logWarn('[NapCat] [Process] Worker进程未在 5 秒内退出，尝试发送强制关闭信号');
-      currentWorker?.postMessage({ type: 'shutdown' });
-
-      // 再等待 2 秒
-      setTimeout(() => {
-        logger.logWarn('[NapCat] [Process] Worker进程仍未退出，尝试 kill');
-        currentWorker?.kill();
-        resolve();
+// Only the child handle created by this master is owned by it. Electron app
+// metrics include unrelated host processes and do not establish ownership.
+function stopForRestart (child: IWorkerProcess): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const cleanup = () => {
+      clearTimeout(timer);
+      child.off('exit', onExit);
+    };
+    const onExit = () => { cleanup(); resolve(); };
+    const send = (type: 'restart-prepare' | 'shutdown') => {
+      try { child.postMessage({ type }); } catch (error) { logger.logWarn('[NapCat] Worker IPC 已关闭:', error); }
+    };
+    child.once('exit', onExit);
+    timer = setTimeout(() => {
+      timer = setTimeout(() => {
+        // The kill request itself does not confirm termination.
+        timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('未确认旧 Worker 退出，已停止重启'));
+        }, 1000);
+        try { child.kill('SIGKILL'); } catch (error) { logger.logError('[NapCat] 终止 Worker 失败:', error); }
       }, 2000);
+      send('shutdown');
     }, 5000);
-
-    currentWorker?.once('exit', () => {
-      clearTimeout(timeout);
-      resolve();
-    });
+    send('restart-prepare');
   });
+}
 
-  // 3. 二次确认进程是否真的被终止（兜底检查）
-  if (workerPid && isProcessAlive(workerPid)) {
-    logger.logWarn(`[NapCat] [Process] 进程 ${workerPid} 仍在运行，尝试强制杀掉`);
-    forceKillProcess(workerPid);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    if (isProcessAlive(workerPid)) {
-      logger.logError(`[NapCat] [Process] 进程 ${workerPid} 无法终止，可能需要手动处理`);
+function failMaster (error: unknown): never {
+  isShuttingDown = true;
+  logger.logError('[NapCat] 无法维持 Worker，主进程退出:', error);
+  process.exit(1);
+}
+
+export function restartWorker (secretKey?: string, port?: number): Promise<void> {
+  if (isShuttingDown) return Promise.reject(new Error('主进程正在关闭'));
+  if (pendingRestart) return pendingRestart;
+  const old = currentWorker;
+  retiringWorker = old;
+  // Publish the shared promise before notifying the child (IPC may reenter).
+  pendingRestart = Promise.resolve().then(async () => {
+    if (old && currentWorker === old) {
+      await stopForRestart(old);
+      await new Promise(resolve => setTimeout(resolve, 3000));
     }
-  }
-
-  // 4. 等待后启动新进程
-  await new Promise(resolve => setTimeout(resolve, 3000));
-
-  // 5. 启动新进程（重启模式不传递快速登录参数，传递密钥和端口）
-  await startWorker(false, secretKey, port);
-
-  // 6. Electron 模式下清理可能残留的子进程
-  if (isElectron && currentWorker?.pid) {
-    const excludePids = [process.pid, currentWorker.pid];
-    await cleanupOrphanedProcesses(excludePids);
-  }
-
-  isRestarting = false;
+    if (!isShuttingDown) await startWorker(false, secretKey, port);
+  }).catch((error: unknown) => {
+    if (!isShuttingDown) failMaster(error);
+    throw error;
+  }).finally(() => {
+    pendingRestart = null;
+    retiringWorker = null;
+  });
+  return pendingRestart;
 }
 
 /**
@@ -252,6 +179,7 @@ async function startWorker (passQuickLogin: boolean = true, secretKey?: string, 
   });
 
   currentWorker = child;
+  let spawned = false;
 
   // 监听标准输出（直接转发）
   if (child.stdout) {
@@ -269,6 +197,7 @@ async function startWorker (passQuickLogin: boolean = true, secretKey?: string, 
 
   // 监听子进程消息
   child.on('message', (msg: unknown) => {
+    if (currentWorker !== child || retiringWorker === child || isShuttingDown) return;
     // 处理重启请求
     if (typeof msg === 'object' && msg !== null && 'type' in msg) {
       const message = msg as WorkerMessage;
@@ -284,12 +213,14 @@ async function startWorker (passQuickLogin: boolean = true, secretKey?: string, 
 
   // 监听子进程退出
   child.on('exit', (code: unknown) => {
+    if (currentWorker !== child) return;
+    currentWorker = null;
     const exitCode = typeof code === 'number' ? code : 0;
     if (exitCode !== 0) {
       logger.logError(`[NapCat] [${processType}] Worker进程退出，退出码: ${exitCode}`);
     }
     // 如果不是由于主动重启或关闭引起的退出，尝试自动重新拉起
-    if (!isRestarting && !isShuttingDown) {
+    if (spawned && retiringWorker !== child && !isShuttingDown) {
       const now = Date.now();
 
       // 清理超出时间窗口的崩溃记录
@@ -307,26 +238,32 @@ async function startWorker (passQuickLogin: boolean = true, secretKey?: string, 
 
       logger.logWarn(`[NapCat] [${processType}] Worker进程意外退出 (${recentCrashTimestamps.length}/${MAX_CRASHES_IN_WINDOW})，正在尝试重新拉起...`);
 
-      startWorker(true).catch(e => {
-        logger.logError(`[NapCat] [${processType}] 重新拉起Worker进程失败:`, e);
-      });
+      startWorker(true).catch(failMaster);
     }
   });
 
   // 等待进程成功 spawn
   await new Promise<void>((resolve, reject) => {
-    const onSpawn = () => {
+    const cleanup = () => {
+      child.off('spawn', onSpawn);
       child.off('error', onError);
+      child.off('exit', onEarlyExit);
+    };
+    const onSpawn = () => {
+      spawned = true;
+      cleanup();
+      child.on('error', error => logger.logError('[NapCat] Worker 进程错误:', error));
       resolve();
     };
-    const onError = (...args: unknown[]) => {
-      const err = args[0] as Error;
-      logger.logError(`[NapCat] [${processType}] Worker进程启动失败:`, err);
-      child.off('spawn', onSpawn);
-      reject(err);
+    const onError = (error: unknown) => {
+      cleanup();
+      if (currentWorker === child) currentWorker = null;
+      reject(error);
     };
+    const onEarlyExit = () => onError(new Error('Worker 在启动完成前退出'));
     child.once('spawn', onSpawn);
     child.once('error', onError);
+    child.once('exit', onEarlyExit);
   });
 }
 
@@ -346,16 +283,18 @@ async function startMasterProcess (): Promise<void> {
 
   // 优雅关闭处理
   const shutdown = () => {
+    if (isShuttingDown) return;
     isShuttingDown = true;
-    if (currentWorker) {
-      currentWorker.postMessage({ type: 'shutdown' });
-      setTimeout(() => {
-        currentWorker?.kill();
+    const child = currentWorker;
+    if (!child) process.exit(0);
+    setTimeout(() => {
+      try {
+        if (currentWorker === child) child.kill();
+      } finally {
         process.exit(0);
-      }, 1000);
-    } else {
-      process.exit(0);
-    }
+      }
+    }, 1000);
+    try { child.postMessage({ type: 'shutdown' }); } catch (error) { logger.logWarn('[NapCat] Worker IPC 已关闭:', error); }
   };
 
   process.on('SIGINT', () => shutdown());

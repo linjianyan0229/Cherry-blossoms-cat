@@ -4,8 +4,8 @@ cd /d "%~dp0" || exit /b 1
 chcp 65001 >nul
 net session >nul 2>&1
 if not errorlevel 1 goto :napcat_admin
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launcher-elevate.ps1" powershell.exe "%~f0" %*
-exit /b %ERRORLEVEL%
+echo This entry requires an existing administrator terminal. For normal use, run launcher-win10-user.bat. 1>&2
+exit /b 740
 
 :napcat_admin
 echo Administrator mode detected.
@@ -21,7 +21,6 @@ for /f "tokens=2*" %%a in ('reg query "HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\M
     goto :napcat_boot
 )
 echo QQ installation was not found in the registry.
-pause
 exit /b 1
 
 :napcat_boot
@@ -33,7 +32,6 @@ set "QQPath=%pathWithoutUninstall%QQ.exe"
 
 if not exist "%QQPath%" (
     echo provided QQ path is invalid
-    pause
     exit /b 1
 )
 "%NAPCAT_LAUNCHER_PATH%" "%QQPath%" "%NAPCAT_INJECT_PATH%" %*

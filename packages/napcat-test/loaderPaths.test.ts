@@ -61,6 +61,17 @@ describe('loader paths', () => {
     expect(output).not.toContain('[Error]');
   });
 
+  test('Framework exposes the initialization error to its caller', () => {
+    const { fixtureRoot, installDir } = createFixture();
+    const loaderPath = path.join(installDir, 'nativeLoader.cjs');
+    copyFileSync(path.join(packageRoot, 'napcat-framework/nativeLoader.cjs'), loaderPath);
+    writeFileSync(path.join(installDir, 'napcat.mjs'), 'export async function NCoreInitFramework () { throw new Error("fixture failure"); }');
+    const script = 'require(process.argv[1]).initializeNapCat({}, {}, () => {}).then(() => process.exitCode = 1, e => process.exitCode = e.message === "fixture failure" ? 0 : 2);';
+    const result = spawnSync(process.execPath, ['-e', script, loaderPath], { cwd: fixtureRoot, encoding: 'utf8' });
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+  });
+
   test('Framework dlopen loader preserves URL-sensitive path characters', () => {
     const { fixtureRoot, installDir } = createFixture();
     const loaderPath = path.join(installDir, 'napcat.cjs');

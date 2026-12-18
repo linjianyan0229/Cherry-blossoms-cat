@@ -22,21 +22,34 @@ export async function getWebUiUrl () {
   return 'http://127.0.0.1:' + webUiRuntimePort + '/webui/?token=' + encodeURIComponent(WebUiConfigData.token);
 }
 
-export async function NCoreInitFramework (
+const logException = (error: Error) => console.log('[NapCat] [Error] Unhandled Exception:', error.message);
+const logRejection = (reason: unknown) => console.log('[NapCat] [Error] unhandledRejection:', reason);
+let initializing = 0;
+let initialized = false;
+
+export async function NCoreInitFramework (...args: Parameters<typeof initializeFramework>) {
+  if (initializing++ === 0 && !initialized) {
+    process.on('uncaughtException', logException);
+    process.on('unhandledRejection', logRejection);
+  }
+  try {
+    await initializeFramework(...args);
+    initialized = true;
+  } finally {
+    if (--initializing === 0 && !initialized) {
+      process.off('uncaughtException', logException);
+      process.off('unhandledRejection', logRejection);
+    }
+  }
+}
+
+async function initializeFramework (
   session: NodeIQQNTWrapperSession | Promise<NodeIQQNTWrapperSession>,
   loginService: NodeIKernelLoginService,
   registerInitCallback: (callback: () => void) => void
 ) {
   // 在进入本层前是否登录未进行判断
   console.log('NapCat Framework App Loading...');
-
-  process.on('uncaughtException', (err) => {
-    console.log('[NapCat] [Error] Unhandled Exception:', err.message);
-  });
-
-  process.on('unhandledRejection', (reason) => {
-    console.log('[NapCat] [Error] unhandledRejection:', reason);
-  });
 
   const pathWrapper = new NapCatPathWrapper();
 
